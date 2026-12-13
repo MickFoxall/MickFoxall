@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Buffalo Payroll.sh</path>
+    <name>Buffalo Payroll: Stampede Season</name>
+    <desc>Refreshingly simple payroll, faster than a stampede. Run a payroll bureau as Bella the bison: beat deadlines, answer calls, sort payslips and win query battles.</desc>
+    <developer>Buffalo Payroll</developer>
+    <publisher>Buffalo Payroll</publisher>
+    <genre>Simulation</genre>
+    <image>./buffalopayroll/screenshot.png</image>
+  </game>
+</gameList>

@@ -1,0 +1,6 @@
+Fonts: Clash Display and Satoshi
+Copyright Indian Type Foundry. All rights reserved.
+Source: https://www.fontshare.com (self-hosted on buffalopayroll.co.uk)
+Used under the ITF Free Font License: https://fontshare.com/terms
+The ITF fonts are identified by name and credited to Indian Type Foundry in the game's
+title screen, as the font licence asks.

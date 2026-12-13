@@ -1,0 +1,21 @@
+{
+    "version": 2,
+    "name": "buffalopayroll.zip",
+    "items": [
+        "Buffalo Payroll.sh",
+        "buffalopayroll"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Buffalo Payroll: Stampede Season",
+        "desc": "Run a busy Manchester payroll bureau as Bella the bison. Beat deadlines, answer calls, sort payslips and win query battles.",
+        "inst": "Ready to run.",
+        "genres": ["simulation", "rpg"],
+        "porter": ["Buffalo Payroll"],
+        "image": {},
+        "rtr": true,
+        "runtime": null,
+        "reqs": [],
+        "arch": ["aarch64", "x86_64"]
+    }
+}
