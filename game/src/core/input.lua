@@ -63,29 +63,85 @@ end
 
 local unpack = unpack or table.unpack
 
+-- Per-device safety state. Android tablets can report "joysticks" that are
+-- really sensors, styluses or keyboard covers, with axes stuck at full tilt.
+-- A stick axis is only trusted once it has been seen resting near the centre,
+-- and a device only counts as "in use" once it has done something real.
+local jinfo = setmetatable({}, { __mode = "k" })
+local CENTRE = 0.25
+local IGNORE_NAMES = { "accelerometer", "sensor", "gyro", "touchpad", "stylus", "pen" }
+
+local function infoFor(j)
+  local r = jinfo[j]
+  if not r then
+    local name = ""
+    pcall(function() name = string.lower(j:getName() or "") end)
+    local ignore = false
+    for _, w in ipairs(IGNORE_NAMES) do
+      if string.find(name, w, 1, true) then ignore = true end
+    end
+    r = { centred = {}, used = false, ignore = ignore }
+    jinfo[j] = r
+  end
+  return r
+end
+
+-- returns the axis value only if this axis has ever rested at the centre
+local function safeAxis(r, key, v)
+  if v == nil or v ~= v then return 0 end
+  if v > -CENTRE and v < CENTRE then r.centred[key] = true end
+  if r.centred[key] then return v end
+  return 0
+end
+
 function input.refreshJoysticks()
   input.joysticks = {}
   local ok, list = pcall(love.joystick.getJoysticks)
   if not ok or not list then return end
   for _, j in ipairs(list) do
-    input.joysticks[#input.joysticks + 1] = j
+    local r = infoFor(j)
+    if not r.ignore then input.joysticks[#input.joysticks + 1] = j end
   end
 end
 
+-- a controller is connected (it may not have been touched yet)
 function input.hasGamepad()
   return #input.joysticks > 0
 end
 
+-- a controller has actually been used (pressed a button / moved a stick)
+function input.padInUse()
+  for i = 1, #input.joysticks do
+    local r = jinfo[input.joysticks[i]]
+    if r and r.used then return true end
+  end
+  return false
+end
+
+-- called from love.gamepadpressed / love.joystickpressed
+function input.markUsed(j)
+  if j then infoFor(j).used = true end
+end
+
 function input.describeJoysticks()
   local parts = {}
-  for _, j in ipairs(input.joysticks) do
-    local ok, name = pcall(j.getName, j)
+  local ok, list = pcall(love.joystick.getJoysticks)
+  if not ok or not list then return "none" end
+  for _, j in ipairs(list) do
+    local r = infoFor(j)
+    local okN, name = pcall(j.getName, j)
     local gp = false
     pcall(function() gp = j:isGamepad() end)
-    parts[#parts + 1] = (ok and name or "?") .. (gp and " [gamepad]" or " [raw]")
+    local ax = {}
+    pcall(function()
+      for a = 1, math.min(j:getAxisCount(), 4) do ax[#ax + 1] = string.format("%.1f", j:getAxis(a)) end
+    end)
+    parts[#parts + 1] = string.format("%s [%s%s] axes %s", okN and tostring(name) or "?",
+      gp and "gamepad" or "raw", r.ignore and ", ignored" or (r.used and ", in use" or ""),
+      #ax > 0 and table.concat(ax, " ") or "-")
   end
   if #parts == 0 then return "none" end
-  return table.concat(parts, ", ")
+  return table.concat(parts, "; ")
 end
 
 local function keyDown(b)
@@ -98,24 +154,34 @@ local function padDown(b)
   for i = 1, #input.joysticks do
     local j = input.joysticks[i]
     if j:isConnected() then
+      local r = infoFor(j)
       if j:isGamepad() then
-        if j:isGamepadDown(map[b]) then return true end
-        if b == "left" and j:getGamepadAxis("leftx") < -STICK_DEAD then return true end
-        if b == "right" and j:getGamepadAxis("leftx") > STICK_DEAD then return true end
-        if b == "up" and j:getGamepadAxis("lefty") < -STICK_DEAD then return true end
-        if b == "down" and j:getGamepadAxis("lefty") > STICK_DEAD then return true end
+        if j:isGamepadDown(map[b]) then r.used = true; return true end
+        if b == "left" or b == "right" then
+          local v = safeAxis(r, "gx", j:getGamepadAxis("leftx"))
+          if b == "left" and v < -STICK_DEAD then r.used = true; return true end
+          if b == "right" and v > STICK_DEAD then r.used = true; return true end
+        elseif b == "up" or b == "down" then
+          local v = safeAxis(r, "gy", j:getGamepadAxis("lefty"))
+          if b == "up" and v < -STICK_DEAD then r.used = true; return true end
+          if b == "down" and v > STICK_DEAD then r.used = true; return true end
+        end
       else
         -- raw joystick fallback: hat 1 and buttons 1..8
         if b == "up" or b == "down" or b == "left" or b == "right" then
           if j:getHatCount() > 0 then
             local h = j:getHat(1)
-            if b == "up" and (h == "u" or h == "lu" or h == "ru") then return true end
-            if b == "down" and (h == "d" or h == "ld" or h == "rd") then return true end
-            if b == "left" and (h == "l" or h == "lu" or h == "ld") then return true end
-            if b == "right" and (h == "r" or h == "ru" or h == "rd") then return true end
+            if h == "c" then r.centred.hat = true end
+            if r.centred.hat then
+              if b == "up" and (h == "u" or h == "lu" or h == "ru") then return true end
+              if b == "down" and (h == "d" or h == "ld" or h == "rd") then return true end
+              if b == "left" and (h == "l" or h == "lu" or h == "ld") then return true end
+              if b == "right" and (h == "r" or h == "ru" or h == "rd") then return true end
+            end
           end
           if j:getAxisCount() >= 2 then
-            local ax, ay = j:getAxis(1), j:getAxis(2)
+            local ax = safeAxis(r, 1, j:getAxis(1))
+            local ay = safeAxis(r, 2, j:getAxis(2))
             if b == "left" and ax < -STICK_DEAD then return true end
             if b == "right" and ax > STICK_DEAD then return true end
             if b == "up" and ay < -STICK_DEAD then return true end

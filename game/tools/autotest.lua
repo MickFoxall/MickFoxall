@@ -121,6 +121,45 @@ SCRIPTS.sizes = {
   FN(function() love.event.quit() end),
 }
 
+-- pretend to be an Android tablet that reports phantom "joysticks" with stuck axes
+local function fakeStick(name, gamepad, axes)
+  local j = {}
+  function j:getName() return name end
+  function j:isGamepad() return gamepad end
+  function j:isConnected() return true end
+  function j:getAxisCount() return #axes end
+  function j:getAxis(n) return axes[n] or 0 end
+  function j:getHatCount() return 0 end
+  function j:getButtonCount() return 0 end
+  function j:isDown() return false end
+  function j:isGamepadDown() return false end
+  function j:getGamepadAxis(a) return a == "lefty" and axes[2] or axes[1] end
+  return j
+end
+
+SCRIPTS.phantom = {
+  STATE("title"), W(0.3),
+  FN(function()
+    local fakes = { fakeStick("uinput-fpc", false, { 0, 1.0, -1.0 }), fakeStick("Phantom Pad", true, { 0, -1.0 }) }
+    love.joystick.getJoysticks = function() return fakes end
+    love.joystick.getJoystickCount = function() return #fakes end
+    love.system.getOS = function() return "Android" end
+    local input = require("src.core.input")
+    input.refreshJoysticks()
+    log.info("phantom pads: %s", input.describeJoysticks())
+    A.sel0 = upval(require("src.states.title").update, "menu").sel
+  end),
+  W(2.5), SHOT("p1_title_phantom"),
+  FN(function()
+    local sel = upval(require("src.states.title").update, "menu").sel
+    local touch = require("src.ui.touch")
+    if sel ~= A.sel0 then log.error("PHANTOM: menu moved by itself (%d -> %d)", A.sel0, sel)
+    else log.info("PHANTOM OK: menu stayed on %d", sel) end
+    if not touch.visible then log.error("PHANTOM: touch buttons hidden") else log.info("PHANTOM OK: touch visible") end
+    love.event.quit()
+  end),
+}
+
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour
   log.info("AUTOTEST %s (%d steps)", name, #steps)

@@ -123,6 +123,9 @@ function love.joystickadded(j)
   log.info("Joystick connected: %s", input.describeJoysticks())
 end
 
+function love.gamepadpressed(j) input.markUsed(j) end
+function love.joystickpressed(j) input.markUsed(j) end
+
 function love.joystickremoved(j)
   input.refreshJoysticks()
   log.info("Joystick removed: %s", input.describeJoysticks())

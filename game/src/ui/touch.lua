@@ -101,9 +101,10 @@ end
 
 function touch.update(dt)
   local mode = save.settings.showTouch or "auto"
-  local hasPad = false
-  local okJ, list = pcall(love.joystick.getJoystickCount)
-  if okJ then hasPad = list > 0 end
+  -- hide the buttons only once a real controller has actually been used,
+  -- and bring them back as soon as the screen is touched again
+  local input = require("src.core.input")
+  local hasPad = input.padInUse() and input.lastSource == "gamepad"
   gatherPoints()
   if npts > 0 then recentTouch = love.timer.getTime() end
   local os = love.system.getOS()
@@ -111,10 +112,11 @@ function touch.update(dt)
   local was = touch.visible
   if mode == "on" or touch.forced then
     touch.visible = true
-  elseif mode == "off" then
+  elseif mode == "off" and not mobile then
     touch.visible = false
   else
-    touch.visible = (not hasPad) and (mobile or (love.timer.getTime() - recentTouch) < 30)
+    local recent = (love.timer.getTime() - recentTouch) < 30
+    touch.visible = recent or ((not hasPad) and mobile)
   end
   if was ~= touch.visible then touch.layout() end
 

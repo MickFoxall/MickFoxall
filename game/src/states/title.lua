@@ -14,7 +14,7 @@ local game = require("src.game.game")
 
 local S = {}
 
-local VERSION = "v0.1 (slice 1)"
+local VERSION = "v0.1.1 (slice 1)"
 local t = 0
 local menu
 local confirming = false

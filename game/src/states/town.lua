@@ -335,6 +335,18 @@ local function openPause()
       input.swapAB = save.settings.swapAB
       save.writeSettings()
     end },
+    { label = "Touch buttons", value = function()
+        local m = save.settings.showTouch or "auto"
+        return m == "on" and "On" or (m == "off" and "Off" or "Auto")
+      end, action = function()
+        local m = save.settings.showTouch or "auto"
+        local os = love.system.getOS()
+        local mobile = (os == "Android" or os == "iOS")
+        -- never offer "Off" on a touch-only device: you couldn't turn it back on
+        if mobile then save.settings.showTouch = (m == "on") and "auto" or "on"
+        else save.settings.showTouch = (m == "auto" and "on") or (m == "on" and "off") or "auto" end
+        save.writeSettings()
+      end },
     { label = "Save & Quit to Title", action = function()
       S:autosave()
       overlay = nil
