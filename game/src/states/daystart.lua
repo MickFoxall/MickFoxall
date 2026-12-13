@@ -11,6 +11,7 @@ local game = require("src.game.game")
 local util = require("src.core.util")
 local clients = require("src.data.clients")
 local audio = require("src.audio.audio")
+local CB = require("src.game.clientbook")
 
 local S = {}
 local t = 0
@@ -35,7 +36,8 @@ function S:enter()
   for _, task in ipairs(G.tasks) do
     lines[#lines + 1] = {
       task = task,
-      head = string.format("%s  ·  %s  ·  by %s", task.title, clients[task.client].short, util.clockString(task.deadline)),
+      head = string.format("%s  ·  %s  ·  by %s%s", task.title, clients[task.client].short, util.clockString(task.deadline),
+        clients[task.client].remote and "  (HQ)" or ""),
     }
   end
   audio.playMusic("town")
@@ -68,24 +70,45 @@ function S:draw()
     gfx.glowText("PAY DAY!", 300, 40, "bold", P.gold, P.coral, "right")
   end
 
-  -- inbox
-  ui.panel(10, 62, 300, 146)
-  gfx.text("TODAY'S INBOX", 20, 66, "smallb", P.lilac)
-  gfx.text(string.format("Stampede Rating %d   ·   %s banked   ·   %s to invoice", G.rep, util.money(G.money), util.money(G.invoice)), 300, 66, "tiny", P.muted, "right")
-  local y = 80
-  for i, l in ipairs(lines) do
+  -- inbox (compact: full details are in the in-game inbox)
+  local n = math.max(1, #lines)
+  local ih = 18 + n * 13
+  ui.panel(10, 60, 300, ih)
+  gfx.text("TODAY'S INBOX", 20, 63, "smallb", P.lilac)
+  gfx.text(string.format("Rating %d  ·  %s banked  ·  %s to invoice", G.rep, util.money(G.money), util.money(G.invoice)), 300, 63, "tiny", P.muted, "right")
+  local y = 76
+  for _, l in ipairs(lines) do
     local task = l.task
     local c = CHANNEL_COL[task.channel] or P.violet
     ui.setc(c)
-    lg.rectangle("fill", 18, y, 3, 28)
+    lg.rectangle("fill", 18, y + 1, 3, 10)
     lg.setColor(1, 1, 1, 1)
-    gfx.text(CHANNEL_NAME[task.channel] or "", 26, y, "tiny", c)
-    gfx.text(l.head, 26, y + 6, "bold", P.text)
-    gfx.text(task.brief, 26, y + 15, "small", P.muted, "left", 278)
-    y = y + 32
-    if i >= 4 then break end
+    gfx.text(CHANNEL_NAME[task.channel] or "", 26, y + 1, "tiny", c)
+    gfx.text(l.head, 56, y, "bold", P.text)
+    y = y + 13
   end
-  if #lines == 0 then gfx.text("Nothing yet... suspicious.", 160, 120, "body", P.muted, "center") end
+  if #lines == 0 then gfx.text("No work today... check the Client Book for enquiries!", 160, 77, "body", P.muted, "center") end
+
+  -- client news
+  local ny = 60 + ih + 6
+  local nh = 208 - ny
+  if nh > 24 then
+    ui.panel(10, ny, 300, nh, 1, P.violet)
+    gfx.text("CLIENT NEWS", 20, ny + 3, "smallb", P.gold)
+    local load, cap = CB.load(G), CB.capacity(G)
+    gfx.text(string.format("Workload %d/%d  ·  %d enquir%s", load, cap, #CB.enquiries(G), #CB.enquiries(G) == 1 and "y" or "ies"),
+      300, ny + 3, "tiny", load > cap and P.bad or P.muted, "right")
+    local yy = ny + 15
+    local news = G.news or {}
+    if #news == 0 then
+      gfx.text("All quiet on the client front.", 20, yy, "small", P.muted)
+    end
+    for _, it in ipairs(news) do
+      if yy > ny + nh - 10 then break end
+      gfx.text(it.text, 20, yy, "small", P[it.col] or P.text, "left", 280)
+      yy = yy + ((gfx.textWidth("small", it.text) > 280) and 18 or 10)
+    end
+  end
 
   -- prompt
   if math.floor(t * 2) % 2 == 0 or t < 0.4 then

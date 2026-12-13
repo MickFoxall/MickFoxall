@@ -183,6 +183,64 @@ SCRIPTS.league = {
   FN(function() love.event.quit() end),
 }
 
+-- simulate 60 days of play (roughly 80% of tasks done), then look at the Client Book
+SCRIPTS.book = {
+  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  FN(function()
+    local game = require("src.game.game")
+    local CB = require("src.game.clientbook")
+    local G = game.G
+    for d = 1, 60 do
+      for _, t in ipairs(G.tasks) do
+        if love.math.random() < 0.8 then game.completeTask(G, t) end
+      end
+      -- accept enquiries while there's room, like a sensible player
+      for _, id in ipairs(CB.enquiries(G)) do
+        local e = G.book[id]
+        if CB.load(G) + e.demand + 1 <= CB.capacity(G) + 1 then CB.accept(G, id) end
+      end
+      -- ditch a nightmare
+      for _, id in ipairs(CB.active(G)) do
+        local lbl = CB.trait(G.book[id])
+        if lbl == "Nightmare" and G.book[id].known then CB.ditch(G, id) end
+      end
+      local sum = game.endDay(G)
+      for _, n in ipairs(G.news) do log.info("BOOK d%d news: %s", G.day, n.text) end
+      if d % 10 == 0 then
+        log.info("BOOK day %d: clients %d, load %d/%d, tasks %d, money %d, rep %d, rank %s, over %d",
+          G.day, #CB.active(G), CB.load(G), CB.capacity(G), #G.tasks, G.money, G.rep, tostring(sum.rank), sum.over or 0)
+      end
+    end
+    -- make sure there is an enquiry to look at
+    if #CB.enquiries(G) == 0 then CB.newEnquiry(G) end
+    G.minute = 9 * 60
+  end),
+  W(0.3), PRESS("start"), W(0.3), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.2),
+  PRESS("a"), W(0.5), SHOT("b1_book"),
+  PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("a"), W(0.4), SHOT("b2_book_menu"),
+  PRESS("b"), W(0.2), PRESS("b"), W(0.2), PRESS("b"), W(0.3),
+  FN(function() require("src.core.state").switch("daystart") end), W(1.0), SHOT("b3_daystart"),
+  FN(function() love.event.quit() end),
+}
+
+SCRIPTS.hq = {
+  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  FN(function()
+    local game = require("src.game.game")
+    local CB = require("src.game.clientbook")
+    local G = game.G
+    local id = CB.newEnquiry(G)
+    CB.accept(G, id)
+    G.tasks[#G.tasks + 1] = { id = 999, kind = "leaver", client = id, staff = "Lee", title = "Leaver",
+      channel = "phone", method = "quiz", brief = "test", deadline = 19 * 60, fee = 50, done = false, missed = false }
+    local E = require("src.world.entities")
+    E.placePlayer(23, 14, "up")
+  end),
+  W(0.4), PRESS("a"), W(1.2), SHOT("h1_hq_menu"),
+  PRESS("a"), W(1.2), SHOT("h2_remote_task"),
+  FN(function() love.event.quit() end),
+}
+
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour
   log.info("AUTOTEST %s (%d steps)", name, #steps)

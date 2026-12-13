@@ -6,6 +6,7 @@ local clients = require("src.data.clients")
 local util = require("src.core.util")
 local save = require("src.core.save")
 local log = require("src.core.log")
+local CB = require("src.game.clientbook")
 
 local game = {}
 
@@ -32,6 +33,7 @@ function game.new()
     started = false,     -- has the current day's briefing been seen?
   }
   game.G = G
+  CB.init(G)
   game.startDay(G)
   return G
 end
@@ -47,6 +49,7 @@ function game.load(G)
     totals = { done = 0, missed = 0, battles = 0, calls = 0 },
   }
   for k, v in pairs(fresh) do if G[k] == nil then G[k] = v end end
+  CB.init(G)
   G.day = math.max(1, tonumber(G.day) or 1)
   G.minute = util.clamp(tonumber(G.minute) or cal.DAY_START, cal.DAY_START, cal.DAY_END)
   return G
@@ -73,7 +76,7 @@ local function makeTask(G, kind, clientId, deadline)
     method = def.method,
     brief = fill(def.brief, vars),
     deadline = deadline,
-    fee = def.fee,
+    fee = math.floor(def.fee * CB.feeMult(G, clientId) / 5 + 0.5) * 5,
     done = false,
     missed = false,
   }
@@ -94,27 +97,32 @@ function game.generateTasks(G)
     end
     return
   end
+  local count = CB.taskCount(G)
+  if count <= 0 then return end
   local kinds = {}
   for k in pairs(events.tasks) do kinds[#kinds + 1] = k end
   table.sort(kinds) -- stable order before shuffling
   util.shuffle(kinds)
-  local count = 3
-  if G.day >= 3 then count = love.math.random(3, 4) end
-  local clientIds = util.shuffle({ "cobble", "torque", "littleherd", "velvet" })
-  local deadlines = { 11 * 60, 13 * 60, 15 * 60, 17 * 60, 19 * 60 }
+  local deadlines = { 10 * 60 + 30, 11 * 60 + 30, 13 * 60, 14 * 60 + 30, 16 * 60, 17 * 60 + 30, 19 * 60 }
   -- always at least one minigame and one battle so each day has variety
   local chosen = { "lost_payslips", "tax_code" }
   for _, k in ipairs(kinds) do
     if #chosen >= count then break end
     if k ~= "lost_payslips" and k ~= "tax_code" then chosen[#chosen + 1] = k end
   end
+  -- more tasks than kinds? repeat quiz kinds
+  while #chosen < count do chosen[#chosen + 1] = kinds[love.math.random(1, #kinds)] end
+  while #chosen > count do table.remove(chosen) end
   util.shuffle(chosen)
   local dl = util.shuffle(deadlines)
   local picked = {}
   for i = 1, #chosen do picked[i] = dl[i] end
   table.sort(picked)
+  -- demanding clients send more of the work
+  local last
   for i, k in ipairs(chosen) do
-    local cid = clientIds[((i - 1) % #clientIds) + 1]
+    local cid = CB.pickClient(G, last)
+    last = cid
     G.tasks[#G.tasks + 1] = makeTask(G, k, cid, picked[i])
   end
 end
@@ -132,6 +140,8 @@ function game.startDay(G)
   G.player = nil
   G.started = false
   game.rollWeather(G)
+  CB.init(G)
+  CB.startDay(G, cal.info(G.day))
   game.generateTasks(G)
 end
 
@@ -162,7 +172,10 @@ function game.completeTask(G, task)
   G.totals.fees = (G.totals.fees or 0) + task.fee
   game.addRep(G, 5)
   game.addFriend(G, task.client, 1)
-  if not game.inHerd(G, task.client) then
+  CB.onTaskDone(G, task.client)
+  -- town clients join the herd (they help in query battles)
+  local c = clients[task.client]
+  if c and c.ability and not game.inHerd(G, task.client) then
     G.herd[#G.herd + 1] = task.client
     return true
   end
@@ -184,6 +197,7 @@ function game.checkDeadlines(G)
       G.today.missed = G.today.missed + 1
       G.totals.missed = G.totals.missed + 1
       game.addRep(G, -8)
+      CB.onTaskMissed(G, t.client)
       missedNow = missedNow or {}
       missedNow[#missedNow + 1] = t
     end
@@ -208,8 +222,12 @@ function game.endDay(G)
       G.today.missed = G.today.missed + 1
       G.totals.missed = G.totals.missed + 1
       game.addRep(G, -8)
+      CB.onTaskMissed(G, t.client)
     end
   end
+  -- too many clients for the office? everyone suffers
+  local over = CB.endDay(G)
+  if over > 0 then game.addRep(G, -2 * over) end
   local summary = {
     info = info,
     done = G.today.done,
@@ -235,9 +253,12 @@ function game.endDay(G)
   else
     log.error("league: " .. tostring(rank))
   end
+  summary.over = over
   if info.payday then
     summary.paid = G.invoice
-    G.money = G.money + G.invoice
+    summary.retainer = CB.retainer(G)
+    G.money = G.money + G.invoice + summary.retainer
+    G.totals.fees = (G.totals.fees or 0) + summary.retainer
     G.invoice = 0
   end
   G.day = G.day + 1

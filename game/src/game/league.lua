@@ -6,6 +6,7 @@
 local util = require("src.core.util")
 local log = require("src.core.log")
 local F = require("src.data.firms")
+local CB = require("src.game.clientbook")
 
 local L = {}
 
@@ -84,13 +85,16 @@ end
 -- marketing) will add to it, which is how you reach the giants.
 function L.playerScore(G)
   local t = G.totals or {}
-  local s = (G.rep or 50) * 8
-      + (t.fees or 0) * 0.6
-      + #(G.herd or {}) * 60
-      + (t.done or 0) * 12
-      + (t.battles or 0) * 10
-      + (G.leads or 0) * 40
-      + math.max(0, (G.day or 1) - 1) * 5
+  -- mostly "how big and well-run is the bureau now", plus a slow
+  -- lifetime-experience trickle. Expansion modules multiply this later.
+  local s = (G.rep or 50) * 4
+      + (G.book and (CB.weeklyValue(G) + #CB.active(G) * 40) or 0)
+      + #(G.herd or {}) * 30
+      + (t.done or 0) * 1
+      + (t.fees or 0) * 0.02
+      + (t.battles or 0) * 2
+      + (G.leads or 0) * 10
+      + math.max(0, (G.day or 1) - 1) * 1
   return math.max(0, math.floor(s))
 end
 

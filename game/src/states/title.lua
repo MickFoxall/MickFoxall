@@ -14,7 +14,7 @@ local game = require("src.game.game")
 
 local S = {}
 
-local VERSION = "v0.2 (league table)"
+local VERSION = "v0.3 (client book)"
 local t = 0
 local menu
 local confirming = false

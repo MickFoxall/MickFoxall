@@ -23,6 +23,8 @@ local clients = require("src.data.clients")
 local T = require("src.data.townmap")
 
 local leagueView = require("src.ui.leagueview")
+local bookView = require("src.ui.clientbookview")
+local CB = require("src.game.clientbook")
 
 local S = {}
 local TS = 16
@@ -33,7 +35,8 @@ local camX, camY = 0, 0
 local worldDay = nil
 local selTask = 1
 local toasts = {}          -- { text, t, col }
-local overlay = nil        -- nil | "pause" | "inbox" | "herd"
+local overlay = nil        -- nil | "pause" | "inbox" | "herd" | "league" | "book"
+local bookFrom = nil
 local pauseMenu = nil
 local ringing = nil        -- { data, left, ringT }
 local nextCall = 30
@@ -46,7 +49,14 @@ local lastMoney, lastRep, lastShades = -1, -1, -1
 ------------------------------------------------------------------------
 -- helpers
 ------------------------------------------------------------------------
-local function toast(text, col)
+local toast
+local function openBook(fromPause)
+  bookView.open(game.G, function(dr) game.addRep(game.G, dr) end)
+  overlay = "book"
+  bookFrom = fromPause and "pause" or nil
+end
+
+toast = function(text, col)
   toasts[#toasts + 1] = { text = text, t = 3.2, col = col or P.text }
   if #toasts > 3 then table.remove(toasts, 1) end
 end
@@ -59,7 +69,7 @@ end
 
 local function portraitFor(clientId)
   local c = clients[clientId]
-  if c and atlas.q(c.ownerId .. "_down_0") then return c.ownerId .. "_down_0" end
+  if c and c.ownerId and atlas.q(c.ownerId .. "_down_0") then return c.ownerId .. "_down_0" end
   return nil
 end
 
@@ -69,7 +79,9 @@ local function npcById(id)
 end
 
 local function doorPos(clientId)
-  local b = map.buildingsById[clientId]
+  local c = clients[clientId]
+  -- remote clients' work is done at HQ
+  local b = map.buildingsById[(c and c.remote) and "hq" or clientId]
   if not b then return nil end
   return b.door * TS + 8, (b.y + b.h - 1) * TS
 end
@@ -181,14 +193,35 @@ local function clockOff()
   state.switch("dayend")
 end
 
+local function withoutHidden(list)
+  local out = {}
+  for _, it in ipairs(list) do if not it.hidden then out[#out + 1] = it end end
+  return out
+end
+
 local function hqDoor()
   local G = game.G
   local pending = #game.pendingTasks(G)
+  -- remote clients' tasks (they have no building) are done at the HQ desk
+  local nextRemote, nRemote = nil, 0
+  for _, t in ipairs(game.pendingTasks(G)) do
+    if clients[t.client] and clients[t.client].remote then
+      nRemote = nRemote + 1
+      nextRemote = nextRemote or t
+    end
+  end
+  local remoteLabel = nextRemote and string.format("Do remote work: %s (%d waiting)", clients[nextRemote.client].short, nRemote) or ""
   dialog.open({
     {
       speaker = "Buffalo Payroll HQ", portrait = "bison_down_0",
       text = "HQ, sweet HQ. Kettle's on, shades are on. What's the plan?",
-      choices = {
+      choices = withoutHidden({
+        { text = remoteLabel, hidden = (nextRemote == nil), action = function()
+          if nextRemote then startTask(nextRemote) end
+        end },
+        { text = "Open the Client Book", action = function()
+          openBook()
+        end },
         { text = "Clock off for the day", action = function()
           if pending > 0 then
             dialog.insert({ {
@@ -208,7 +241,7 @@ local function hqDoor()
           toast("Saved. Accurate, on time, every time.", P.teal)
         end },
         { text = "Back to work", action = function() end },
-      },
+      }),
     },
   })
 end
@@ -246,8 +279,13 @@ local function interact()
       return
     end
     local task = game.taskFor(G, b.client)
+    local be = G.book and G.book[b.client]
     if task then
       startTask(task)
+    elseif be and be.status ~= "active" then
+      local c = clients[b.client]
+      dialog.open({ { speaker = c.name, portrait = portraitFor(b.client),
+        text = "We parted ways with " .. c.short .. ". They wave through the window. Mostly politely." } })
     else
       local c = clients[b.client]
       local f = G.friends[b.client] or 0
@@ -274,17 +312,22 @@ local function answerCall()
   local d = r.data
   G.today.calls = G.today.calls + 1
   G.totals.calls = (G.totals.calls or 0) + 1
-  local page = { speaker = d.from, channel = d.channel, text = d.text, choices = {} }
+  local cid = r.client
+  local cs = cid and clients[cid] and clients[cid].short
+  local from = cs and (d.from .. "  ·  " .. cs) or d.from
+  local page = { speaker = from, channel = d.channel, text = d.text, choices = {} }
   local order = util.shuffle({ 1, 2, 3 })
   for i, oi in ipairs(order) do
     page.choices[i] = { text = d.options[oi], action = function()
       if oi == d.correct then
         game.addRep(G, 2)
         audio.play("good")
-        dialog.insert({ { speaker = d.from, channel = d.channel, text = d.good } })
+        if cid then CB.onCall(G, cid, true) end
+        dialog.insert({ { speaker = from, channel = d.channel, text = d.good } })
         toast("Query sorted! +2 rating", P.good)
       else
         game.addRep(G, -1)
+        if cid then CB.onCall(G, cid, false) end
         audio.play("bad")
         dialog.insert({ { speaker = "Bella", portrait = "bison_down_0", text = d.bad } })
       end
@@ -306,17 +349,23 @@ local function updateCalls(dt)
     if ringing.left <= 0 then
       G.today.callsMissed = G.today.callsMissed + 1
       game.addRep(G, -1)
+      if ringing.client then CB.onCallMissed(G, ringing.client) end
       toast(ringing.data.channel == "phone" and "Missed call... they'll ring back grumpy." or "Message ignored. -1 rating", P.bad)
       ringing = nil
     end
     return
   end
-  if G.today.calls + G.today.callsMissed >= 4 then return end
+  -- demanding clients ring more
+  local dem = 0
+  for _, id in ipairs(CB.active(G)) do dem = dem + G.book[id].demand end
+  if #CB.active(G) == 0 then return end
+  local maxCalls = math.max(2, math.min(7, 1 + math.floor(dem / 3)))
+  if G.today.calls + G.today.callsMissed >= maxCalls then return end
   if G.minute > cal.DAY_END - 45 then return end
   nextCall = nextCall - dt
   if nextCall <= 0 then
     nextCall = 30 + love.math.random() * 25
-    ringing = { data = util.pick(events.interrupts), left = 14, ringT = 0 }
+    ringing = { data = util.pick(events.interrupts), left = 14, ringT = 0, client = CB.pickClient(G) }
   end
 end
 
@@ -331,6 +380,7 @@ local function openPause()
     { label = "Resume", action = closeOverlay },
     { label = "Inbox", action = function() overlay = "inbox" end },
     { label = "My Herd", action = function() overlay = "herd" end },
+    { label = "Client Book", action = function() openBook(true) end },
     { label = "League Table", action = function() leagueView.open(game.G); overlay = "league" end },
     { label = "Sound", value = function() return save.settings.mute and "Off" or "On" end, action = function() audio.toggleMute() end },
     { label = "Swap A/B", value = function() return save.settings.swapAB and "On" or "Off" end, action = function()
@@ -418,6 +468,12 @@ function S:update(dt)
     return
   elseif overlay == "league" then
     if leagueView.update(dt) then overlay = "pause" end
+    return
+  elseif overlay == "book" then
+    if bookView.update(dt) then
+      overlay = bookFrom
+      if overlay == "pause" and not pauseMenu then openPause() end
+    end
     return
   elseif overlay == "inbox" or overlay == "herd" then
     if input.pressed.b or input.pressed.a or input.pressed.start or input.pressed.x then
@@ -554,7 +610,8 @@ local function drawHud(G)
     local left = task.deadline - G.minute
     local urgent = left < 60
     gfx.text(string.format("%d/%d  %s", selTask, #pending, task.title), 10, 218, "bold", urgent and P.coral or P.text)
-    gfx.text(string.format("%s · by %s", clients[task.client].short, util.clockString(task.deadline)), 10, 227, "small", P.muted)
+    gfx.text(string.format("%s · by %s%s", clients[task.client].short, util.clockString(task.deadline),
+      clients[task.client].remote and " · at HQ" or ""), 10, 227, "small", P.muted)
     gfx.text("L/R switch · X inbox", 226, 227, "tiny", P.faint, "right")
   else
     gfx.text("All tasks done! Head to HQ to clock off.", 10, 222, "bold", P.good)
@@ -597,7 +654,7 @@ local function drawInbox(G)
     gfx.text(task.title .. "  ·  " .. clients[task.client].short, 24, y, "bold", task.done and P.muted or P.text)
     gfx.text(status, 296, y, "smallb", col, "right")
     gfx.text(task.brief, 24, y + 9, "small", P.muted, "left", 270)
-    y = y + 30
+    y = y + ((#G.tasks > 4) and 27 or 30)
   end
   gfx.text(string.format("To invoice on pay day: %s", util.money(G.invoice)), 24, 206, "smallb", P.gold)
 end
@@ -667,6 +724,8 @@ function S:draw()
     drawHerd(G)
   elseif overlay == "league" then
     leagueView.draw()
+  elseif overlay == "book" then
+    bookView.draw()
   end
   dialog.draw()
 end

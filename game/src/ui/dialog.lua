@@ -97,6 +97,9 @@ function dialog.draw()
   local pg = pages[idx]
   if not pg then return end
   local x, y, w, h = 6, 158, 308, 76
+  -- more than three choices: grow the box upwards so they don't cover the text
+  local extra = pg.choices and math.max(0, #pg.choices - 3) or 0
+  y, h = y - extra * 12, h + extra * 12
   ui.panel(x, y, w, h)
   local tx = x + 8
   -- portrait

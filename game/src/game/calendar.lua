@@ -25,8 +25,9 @@ function cal.info(n)
   end
   local taxWeek = (week % 52) + 1
   local season
-  if m <= 3 then season = "Spring" elseif m <= 6 then season = "Summer"
-  elseif m <= 9 then season = "Autumn" else season = "Winter" end
+  -- m counts from April (1 = Apr): spring Apr-May, summer Jun-Aug, autumn Sep-Nov, winter Dec-Mar
+  if m <= 2 then season = "Spring" elseif m <= 5 then season = "Summer"
+  elseif m <= 8 then season = "Autumn" else season = "Winter" end
   local event = nil
   if n == 1 then event = "New tax year!"
   elseif taxWeek == 1 and dow == 0 then event = "New tax year!"

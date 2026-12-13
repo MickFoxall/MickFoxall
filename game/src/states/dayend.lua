@@ -74,25 +74,28 @@ function S:draw()
   end
 
   local y = 66
-  row("Tasks completed", tostring(sum.done), y, P.good); y = y + 12
-  row("Deadlines missed", tostring(sum.missed), y, sum.missed > 0 and P.bad or P.text); y = y + 12
-  row("Calls, emails & app queries answered", tostring(sum.calls), y); y = y + 12
-  row("Fees added to invoice", util.money(sum.fees), y, P.gold); y = y + 12
-  row("Stampede Rating", (sum.rep >= 0 and "+" or "") .. tostring(sum.rep), y, sum.rep >= 0 and P.teal or P.bad); y = y + 12
+  row("Tasks completed", tostring(sum.done), y, P.good); y = y + 11
+  row("Deadlines missed", tostring(sum.missed), y, sum.missed > 0 and P.bad or P.text); y = y + 11
+  row("Calls, emails & app queries answered", tostring(sum.calls), y); y = y + 11
+  row("Fees added to invoice", util.money(sum.fees), y, P.gold); y = y + 11
+  row("Stampede Rating", (sum.rep >= 0 and "+" or "") .. tostring(sum.rep), y, sum.rep >= 0 and P.teal or P.bad); y = y + 11
   if sum.payday then
-    row("Invoices collected", util.money(sum.paid), y, P.gold); y = y + 12
+    row("Invoices + weekly retainers", util.money(sum.paid + (sum.retainer or 0)), y, P.gold); y = y + 11
+  end
+  if (sum.over or 0) > 0 then
+    row("Overstretched! Too many clients", string.format("-%d rating", 2 * sum.over), y, P.bad); y = y + 11
   end
   if sum.lead then
-    row("Word of mouth: new lead!", "Leads " .. tostring(sum.leads), y, P.lilac); y = y + 12
+    row("Word of mouth: new lead!", "Leads " .. tostring(sum.leads), y, P.lilac); y = y + 11
   end
   if sum.rank then
     local mv = sum.moved or 0
     local txt = string.format("#%d of %d", sum.rank, sum.total or 0)
     if mv > 0 then txt = txt .. string.format("  (up %d)", mv)
     elseif mv < 0 then txt = txt .. string.format("  (down %d)", -mv) end
-    row("League table", txt, y, mv > 0 and P.good or (mv < 0 and P.coral or P.hotPink)); y = y + 12
+    row("League table", txt, y, mv > 0 and P.good or (mv < 0 and P.coral or P.hotPink)); y = y + 11
   end
-  gfx.text(sum.quip, 160, y + 6, "bold", P.white, "center", 220)
+  if y < 172 then gfx.text(sum.quip, 160, y + 6, "bold", P.white, "center", 220) end
   gfx.text(sum.saved and "Autosaved" or "Could not save (see log)", 160, 196, "tiny", sum.saved and P.teal or P.bad, "center")
   if t > 0.8 and math.floor(t * 2) % 2 == 0 then
     gfx.text("Press A for the next day", 160, 220, "bold", P.white, "center", nil, "glow")
