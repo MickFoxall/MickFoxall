@@ -159,6 +159,7 @@ function game.completeTask(G, task)
   G.today.done = G.today.done + 1
   G.today.fees = G.today.fees + task.fee
   G.totals.done = G.totals.done + 1
+  G.totals.fees = (G.totals.fees or 0) + task.fee
   game.addRep(G, 5)
   game.addFriend(G, task.client, 1)
   if not game.inHerd(G, task.client) then
@@ -227,6 +228,13 @@ function game.endDay(G)
     summary.lead = true
   end
   summary.leads = G.leads or 0
+  -- league table standing for today (before the rivals grow overnight)
+  local okL, rank, total, moved = pcall(function() return require("src.game.league").recordDay(G) end)
+  if okL then
+    summary.rank, summary.total, summary.moved = rank, total, moved
+  else
+    log.error("league: " .. tostring(rank))
+  end
   if info.payday then
     summary.paid = G.invoice
     G.money = G.money + G.invoice

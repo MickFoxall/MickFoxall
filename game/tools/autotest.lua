@@ -160,6 +160,29 @@ SCRIPTS.phantom = {
   end),
 }
 
+SCRIPTS.league = {
+  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.4), PRESS("a"), STATE("town"), W(0.8),
+  PRESS("start"), W(0.4), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.2), SHOT("l0_pause"),
+  PRESS("a"), W(0.6), SHOT("l1_league"),
+  FN(function()
+    local L = require("src.game.league")
+    local G = require("src.game.game").G
+    local list, you = L.table(G)
+    log.info("LEAGUE rank %d of %d, top %s %d, bottom %s %d", you, #list, list[1].name, list[1].pts, list[#list].name, list[#list].pts)
+    for _, d in ipairs({ 1, 250, 500, 1000 }) do
+      G.day = d
+      local l2 = L.table(G)
+      log.info("LEAGUE day %d: #1 %s %d, #50 %d, #150 %d", d, l2[1].name, l2[1].pts, l2[50].pts, l2[150].pts)
+    end
+    G.day = 1
+  end),
+  PRESS("l"), W(0.2), PRESS("r"), W(0.2), PRESS("r"), W(0.3), SHOT("l2_league_paged"),
+  PRESS("b"), W(0.3), PRESS("start"), W(0.3),
+  FN(function() require("src.states.town").__forceEnd = true end),
+  FN(function() require("src.core.state").switch("dayend") end), W(1.2), SHOT("l3_dayend"),
+  FN(function() love.event.quit() end),
+}
+
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour
   log.info("AUTOTEST %s (%d steps)", name, #steps)

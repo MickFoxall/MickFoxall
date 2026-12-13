@@ -22,6 +22,8 @@ local events = require("src.data.events")
 local clients = require("src.data.clients")
 local T = require("src.data.townmap")
 
+local leagueView = require("src.ui.leagueview")
+
 local S = {}
 local TS = 16
 local lg = love.graphics
@@ -329,6 +331,7 @@ local function openPause()
     { label = "Resume", action = closeOverlay },
     { label = "Inbox", action = function() overlay = "inbox" end },
     { label = "My Herd", action = function() overlay = "herd" end },
+    { label = "League Table", action = function() leagueView.open(game.G); overlay = "league" end },
     { label = "Sound", value = function() return save.settings.mute and "Off" or "On" end, action = function() audio.toggleMute() end },
     { label = "Swap A/B", value = function() return save.settings.swapAB and "On" or "Off" end, action = function()
       save.settings.swapAB = not save.settings.swapAB
@@ -412,6 +415,9 @@ function S:update(dt)
   if overlay == "pause" then
     pauseMenu:update(dt)
     if input.pressed.start then closeOverlay() end
+    return
+  elseif overlay == "league" then
+    if leagueView.update(dt) then overlay = "pause" end
     return
   elseif overlay == "inbox" or overlay == "herd" then
     if input.pressed.b or input.pressed.a or input.pressed.start or input.pressed.x then
@@ -659,6 +665,8 @@ function S:draw()
     drawInbox(G)
   elseif overlay == "herd" then
     drawHerd(G)
+  elseif overlay == "league" then
+    leagueView.draw()
   end
   dialog.draw()
 end

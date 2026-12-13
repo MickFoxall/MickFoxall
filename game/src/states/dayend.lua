@@ -85,6 +85,13 @@ function S:draw()
   if sum.lead then
     row("Word of mouth: new lead!", "Leads " .. tostring(sum.leads), y, P.lilac); y = y + 12
   end
+  if sum.rank then
+    local mv = sum.moved or 0
+    local txt = string.format("#%d of %d", sum.rank, sum.total or 0)
+    if mv > 0 then txt = txt .. string.format("  (up %d)", mv)
+    elseif mv < 0 then txt = txt .. string.format("  (down %d)", -mv) end
+    row("League table", txt, y, mv > 0 and P.good or (mv < 0 and P.coral or P.hotPink)); y = y + 12
+  end
   gfx.text(sum.quip, 160, y + 6, "bold", P.white, "center", 220)
   gfx.text(sum.saved and "Autosaved" or "Could not save (see log)", 160, 196, "tiny", sum.saved and P.teal or P.bad, "center")
   if t > 0.8 and math.floor(t * 2) % 2 == 0 then
