@@ -74,6 +74,7 @@ function love.load(args)
   state.register("battle", require("src.states.battle"))
   state.register("minigame", require("src.states.minigame"))
   state.register("dayend", require("src.states.dayend"))
+  state.register("victory", require("src.states.victory"))
   state.register("error", require("src.states.errorstate"))
 
   -- automated test hook (only when BP_AUTOTEST is set; never on devices)
@@ -94,6 +95,10 @@ function love.update(dt)
   end)
   if input.rawPressed.select then debugOverlay.toggle(state.name) end
   safe("update:" .. tostring(state.name), state.update, dt)
+  -- real play time (shown on the victory screen)
+  local G = require("src.game.game").G
+  local sn = state.name
+  if G and sn ~= "title" and sn ~= "loading" and sn ~= "error" then G.playTime = (G.playTime or 0) + dt end
   safe("audio", audio.update, dt)
   debugOverlay.update(dt, state.name)
 end

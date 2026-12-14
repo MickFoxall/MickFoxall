@@ -13,8 +13,9 @@ local game = {}
 
 game.G = nil
 
-function game.new()
+function game.new(modeKey)
   local G = {
+    mode = modeKey or "long",  -- game length: quick / medium / long (see mode.lua)
     day = 1,
     minute = cal.DAY_START,
     money = 250,
@@ -267,6 +268,12 @@ function game.endDay(G)
   local okL, rank, total, moved = pcall(function() return require("src.game.league").recordDay(G) end)
   if okL then
     summary.rank, summary.total, summary.moved = rank, total, moved
+    -- reaching #1 completes the game (you can keep playing afterwards)
+    if rank == 1 and not G.wonDay then
+      G.wonDay = G.day
+      summary.champion = true
+      log.info("CHAMPION on day %d", G.day)
+    end
   else
     log.error("league: " .. tostring(rank))
   end

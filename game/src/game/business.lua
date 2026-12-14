@@ -14,6 +14,7 @@
 
 local util = require("src.core.util")
 local log = require("src.core.log")
+local mode = require("src.game.mode")
 
 local B = {}
 
@@ -77,7 +78,31 @@ function B.init(G)
   end
 end
 
-function B.office(G) return B.OFFICES[G.office or 1] or B.OFFICES[1] end
+-- office prices and rents scaled for the game length (cached per mode)
+local scaled = {}
+function B.offices(G)
+  local k = mode.key(G)
+  local list = scaled[k]
+  if not list then
+    local m = mode.get(G)
+    list = {}
+    for i, o in ipairs(B.OFFICES) do
+      local c = {}
+      for kk, v in pairs(o) do c[kk] = v end
+      c.cost = math.floor(o.cost * m.officeCost / 500 + 0.5) * 500
+      c.rent = math.floor(o.rent * m.rent / 10 + 0.5) * 10
+      list[i] = c
+    end
+    scaled[k] = list
+  end
+  return list
+end
+
+function B.promoWeeks(G, skill)
+  return math.max(1, math.ceil((skill == 1 and 12 or 24) * mode.get(G).promo))
+end
+
+function B.office(G) local l = B.offices(G); return l[G.office or 1] or l[1] end
 function B.prestige(G) return B.office(G).prestige end
 function B.seats(G) return B.office(G).seats end
 
@@ -214,7 +239,7 @@ end
 -- office
 ------------------------------------------------------------------------
 function B.nextOffice(G)
-  return B.OFFICES[(G.office or 1) + 1]
+  return B.offices(G)[(G.office or 1) + 1]
 end
 
 function B.upgrade(G)
@@ -273,7 +298,7 @@ end
 function B.weekly(G, news)
   for _, s in ipairs(G.staff or {}) do
     s.weeks = (s.weeks or 0) + 1
-    if s.skill < 3 and s.weeks >= (s.skill == 1 and 12 or 24) then
+    if s.skill < 3 and s.weeks >= B.promoWeeks(G, s.skill) then
       s.skill = s.skill + 1
       s.weeks = 0
       s.wage = s.wage + 80

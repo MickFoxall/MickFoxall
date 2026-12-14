@@ -50,7 +50,7 @@ function S:update(dt)
   end
   if t > 0.8 and (input.pressed.a or input.pressed.start) then
     audio.play("select")
-    state.switch("daystart")
+    state.switch(sum.champion and "victory" or "daystart")
   end
 end
 

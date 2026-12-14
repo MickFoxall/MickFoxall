@@ -9,6 +9,7 @@ local F = require("src.data.firms")
 local CB = require("src.game.clientbook")
 local B = require("src.game.business")
 local R = require("src.game.reviews")
+local mode = require("src.game.mode")
 
 local L = {}
 
@@ -104,7 +105,7 @@ function L.playerScore(G)
       + math.max(0, (G.day or 1) - 1) * 3
   -- a curve: small bureaus score low, so the climb is long and steady and
   -- the top of the table stays a long-term goal (raw 77,000 ~ day 1,000)
-  s = math.max(s * s / 77000, s * 0.15)
+  s = math.max(s * s / mode.get(G).scoreK, s * 0.15)
   return math.max(0, math.floor(s))
 end
 

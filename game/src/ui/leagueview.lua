@@ -22,6 +22,7 @@ local list, you, top = nil, 1, 1
 local short = {}        -- name -> name trimmed to fit the column (built once)
 local numCache = {}     -- number -> "12,345"
 local header = ""
+local goalText = ""
 
 local function commas(n)
   local s = numCache[n]
@@ -58,6 +59,9 @@ end
 
 function V.open(G)
   list, you = league.table(G)
+  local m = require("src.game.mode").get(G)
+  goalText = G.wonDay and string.format("You reached #1 on day %d (%s game). Stay on top!", G.wonDay, m.name)
+    or string.format("Goal: reach #1 to become the ultimate bureau  ·  %s game", m.name)
   short = {}   -- fonts may have changed size since last time
   centreOnYou()
   local best = G.league and G.league.best
@@ -86,7 +90,7 @@ function V.draw()
   ui.dim(0.6)
   ui.panel(12, 10, 296, 220)
   gfx.glowText("LEAGUE TABLE", 22, 14, "head", P.white, P.magenta)
-  gfx.text("Payroll & accountancy, Lancashire to the world", 22, 30, "tiny", P.muted)
+  gfx.text(goalText, 22, 30, "tiny", P.muted)
   gfx.text(header, 298, 17, "smallb", P.hotPink, "right")
 
   -- column headings

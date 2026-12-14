@@ -226,7 +226,7 @@ function V.draw()
         x, y, "tiny", P.muted, "left", 140); y = y + 16
       gfx.text("\"" .. (s.perk or "") .. "\"", x, y, "tiny", P.pink, "left", 140); y = y + 18
       if s.skill < 3 then
-        gfx.text(string.format("Promotion in %d weeks", math.max(0, (s.skill == 1 and 12 or 24) - (s.weeks or 0))), x, y, "tiny", P.gold)
+        gfx.text(string.format("Promotion in %d weeks", math.max(0, B.promoWeeks(G, s.skill) - (s.weeks or 0))), x, y, "tiny", P.gold)
       end
     end
   elseif r and r.kind == "cand" then

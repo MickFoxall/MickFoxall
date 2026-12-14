@@ -36,7 +36,7 @@ local SCRIPTS = {}
 
 SCRIPTS.tour = {
   STATE("title"), W(1.0), SHOT("01_title"),
-  PRESS("a"), STATE("daystart"), W(1.0), SHOT("02_daystart"),
+  PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(1.0), SHOT("02_daystart"),
   PRESS("a"), STATE("town"), W(1.0), SHOT("03_town"),
   -- walk to the cafe (door at 6,13; stand at 6,14)
   HOLD("left", 2.0), W(0.2), SHOT("04_walk"),
@@ -86,7 +86,7 @@ SCRIPTS.tour = {
 
 -- force the phone to ring and answer it
 SCRIPTS.calls = {
-  STATE("title"), W(0.5), PRESS("a"), STATE("daystart"), W(0.6), PRESS("a"), STATE("town"), W(1),
+  STATE("title"), W(0.5), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.6), PRESS("a"), STATE("town"), W(1),
   FN(function()
     local events = require("src.data.events")
     -- poke the town's call timer by waiting; speed up calls
@@ -105,7 +105,7 @@ SCRIPTS.calls = {
 SCRIPTS.sizes = {
   STATE("title"), W(0.5),
   FN(function() love.window.setMode(640, 480, { resizable = true }) ; love.resize(640, 480) end), W(0.5), SHOT("s1_title_640"),
-  PRESS("a"), STATE("daystart"), W(0.5), PRESS("a"), STATE("town"), W(1),
+  PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.5), PRESS("a"), STATE("town"), W(1),
   SHOT("s2_town_640"),
   FN(function()
     love.window.setMode(1920, 1200, { resizable = true }); love.resize(1920, 1200)
@@ -161,7 +161,7 @@ SCRIPTS.phantom = {
 }
 
 SCRIPTS.league = {
-  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.4), PRESS("a"), STATE("town"), W(0.8),
+  STATE("title"), W(0.3), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.4), PRESS("a"), STATE("town"), W(0.8),
   PRESS("start"), W(0.4), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.1),
   PRESS("down"), W(0.1), PRESS("down"), W(0.2), SHOT("l0_pause"),
   PRESS("a"), W(0.6), SHOT("l1_league"),
@@ -186,7 +186,7 @@ SCRIPTS.league = {
 
 -- simulate 60 days of play (roughly 80% of tasks done), then look at the Client Book
 SCRIPTS.book = {
-  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  STATE("title"), W(0.3), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
   FN(function()
     local game = require("src.game.game")
     local CB = require("src.game.clientbook")
@@ -225,7 +225,7 @@ SCRIPTS.book = {
 }
 
 SCRIPTS.hq = {
-  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  STATE("title"), W(0.3), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
   FN(function()
     local game = require("src.game.game")
     local CB = require("src.game.clientbook")
@@ -244,15 +244,18 @@ SCRIPTS.hq = {
 
 -- long balance run: a sensible player for 1000 game days (~100 hours)
 SCRIPTS.sim = {
-  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  STATE("title"), W(0.3), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
   FN(function()
     local game = require("src.game.game")
     local CB = require("src.game.clientbook")
     local B = require("src.game.business")
     local R = require("src.game.reviews")
     local G = game.G
+    local mode = require("src.game.mode")
+    G.mode = os.getenv("BP_SIMMODE") or "long"
+    local target = mode.get(G).days
     local maxTasks, minMoney, maxOver, worstRep = 0, 1e9, 0, 100
-    for d = 1, 1000 do
+    for d = 1, math.floor(target * 1.4) do
       maxTasks = math.max(maxTasks, #G.tasks)
       for _, t in ipairs(G.tasks) do
         if love.math.random() < 0.85 then game.completeTask(G, t) end
@@ -297,7 +300,8 @@ SCRIPTS.sim = {
       minMoney = math.min(minMoney, G.money)
       maxOver = math.max(maxOver, sum.over or 0)
       worstRep = math.min(worstRep, G.rep)
-      if d % 50 == 0 then
+      if sum.champion then log.info("SIM CHAMPION day %d (target %d)", G.day - 1, target) end
+      if d % math.max(5, math.floor(target / 8)) == 0 then
         log.info("SIM score %d", require("src.game.league").playerScore(G))
         log.info("SIM day %4d: rank %3d  money %8d  rep %3d  stars %.1f  office %d  staff %2d  clients %2d  load %3d/%3d  bellaTasks %d",
           G.day, sum.rank or -1, G.money, G.rep, R.rating(G), G.office, #G.staff, #CB.active(G), CB.load(G), CB.capacity(G), #G.tasks)
@@ -322,7 +326,7 @@ local function flat(...)
 end
 
 SCRIPTS.growth = flat(
-  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  STATE("title"), W(0.3), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
   FN(function()
     local G = require("src.game.game").G
     local CB = require("src.game.clientbook")
@@ -339,6 +343,20 @@ SCRIPTS.growth = flat(
   PRESS("a"), W(0.3), PRESS("down"), W(0.1), PRESS("a"), W(0.3), SHOT("g10_assign"),
   FN(function() love.event.quit() end)
 )
+
+SCRIPTS.modes = {
+  STATE("title"), W(0.5), PRESS("a"), W(0.4), SHOT("m1_mode_menu"), PRESS("up"), W(0.3), SHOT("m2_mode_quick"),
+  PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  FN(function()
+    local G = require("src.game.game").G
+    log.info("MODES picked %s", tostring(G.mode))
+    G.playTime = 6.5 * 3600 + 23 * 60
+    G.wonDay = 68
+    require("src.core.state").switch("victory")
+  end),
+  W(2.0), SHOT("m3_victory"), PRESS("a"), STATE("daystart"), W(0.5),
+  FN(function() love.event.quit() end),
+}
 
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour

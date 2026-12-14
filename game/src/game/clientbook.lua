@@ -20,6 +20,7 @@ local prospects = require("src.data.prospects")
 local B = require("src.game.business")
 local R = require("src.game.reviews")
 local F = require("src.data.firms")
+local mode = require("src.game.mode")
 
 local CB = {}
 
@@ -309,7 +310,7 @@ end
 
 function CB.newEnquiry(G, reason)
   -- don't flood the inbox: a few open enquiries at a time
-  if #CB.enquiries(G) >= 3 then return nil end
+  if #CB.enquiries(G) >= mode.get(G).maxEnquiries then return nil end
   local pool, total = {}, 0
   local maxS = CB.maxSize(G)
   for _, p in ipairs(prospects) do
@@ -490,8 +491,9 @@ function CB.startDay(G, info)
   end
   -- word of mouth turns into real enquiries
   -- every three referrals (perfect days) turn into a real enquiry
-  if (G.leads or 0) - (G.leadsUsed or 0) >= 3 then
-    G.leadsUsed = (G.leadsUsed or 0) + 3
+  local per = mode.get(G).leadsPer
+  if (G.leads or 0) - (G.leadsUsed or 0) >= per then
+    G.leadsUsed = (G.leadsUsed or 0) + per
     CB.newEnquiry(G, "(word of mouth)")
   end
   if info.dow == 0 and G.day > 1 then CB.weekly(G) end
@@ -575,6 +577,7 @@ function CB.weekly(G)
   -- fresh enquiries every week, more if you have room
   CB.newEnquiry(G)
   if G.day > 20 and CB.load(G) < CB.capacity(G) - 3 then CB.newEnquiry(G) end
+  for _ = 1, mode.get(G).extraEnquiries do CB.newEnquiry(G) end
 end
 
 -- end of each day: overstretch costs rating and mood

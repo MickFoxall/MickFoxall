@@ -14,7 +14,7 @@ local game = require("src.game.game")
 
 local S = {}
 
-local VERSION = "v0.4 (growth)"
+local VERSION = "v0.5 (game length)"
 local t = 0
 local menu
 local confirming = false
@@ -33,30 +33,48 @@ local function resetParticle(i, anywhere)
   ps[i] = love.math.random() < 0.25 and 2 or 1
 end
 
-local function startNew()
+local mode = require("src.game.mode")
+local buildMenu
+
+local function startNew(modeKey)
   save.delete()
-  game.new()
-  log.info("New game")
+  game.new(modeKey)
+  log.info("New game (%s)", tostring(modeKey))
   state.switch("daystart")
+end
+
+-- choose the game length
+local choosingMode = false
+local function modeMenu()
+  confirming = true
+  choosingMode = true
+  local items = {}
+  for _, k in ipairs(mode.ORDER) do
+    local m = mode.MODES[k]
+    items[#items + 1] = { label = m.name, key = k, action = function() startNew(k) end }
+  end
+  items[#items + 1] = { label = "Back", action = function() confirming = false; choosingMode = false; buildMenu() end }
+  menu = Menu.new(items, { x = 105, y = 158, w = 110, rowH = 12,
+    onCancel = function() confirming = false; choosingMode = false; buildMenu() end })
+  menu.sel = 2
 end
 
 local function continueGame()
   local G = save.read()
   if not G then
     log.warn("Continue pressed but no save found")
-    startNew()
+    modeMenu()
     return
   end
   game.load(G)
   if G.started then state.switch("town") else state.switch("daystart") end
 end
 
-local buildMenu
 
 local function confirmMenu()
   confirming = true
   menu = Menu.new({
-    { label = "Yes, fresh start", action = function() startNew() end },
+    { label = "Yes, fresh start", action = function() modeMenu() end },
     { label = "No, keep my bureau", action = function() confirming = false; buildMenu() end },
   }, { x = 90, y = 168, w = 140, onCancel = function() confirming = false; buildMenu() end })
   menu.sel = 2
@@ -69,7 +87,7 @@ buildMenu = function()
     items[#items + 1] = { label = "Continue", action = continueGame }
   end
   items[#items + 1] = { label = "New Game", action = function()
-    if has then confirmMenu() else startNew() end
+    if has then confirmMenu() else modeMenu() end
   end }
   items[#items + 1] = { label = "Sound", value = function() return save.settings.mute and "Off" or "On" end,
     action = function() audio.toggleMute() end, onLeftRight = function() audio.toggleMute() end }
@@ -86,6 +104,7 @@ end
 function S:enter()
   t = 0
   confirming = false
+  choosingMode = false
   for i = 1, N do resetParticle(i, true) end
   buildMenu()
   audio.playMusic("title")
@@ -137,7 +156,11 @@ function S:draw()
 
   gfx.text(VERSION, 316, 230, "tiny", P.faint, "right")
   gfx.text("Fonts: Clash Display & Satoshi by Indian Type Foundry · Payroll flavour only, not advice", 4, 230, "tiny", P.faint)
-  if confirming then
+  if choosingMode then
+    local it = menu.items[menu.sel]
+    local m = it and it.key and mode.MODES[it.key]
+    gfx.text(m and m.blurb or "Choose how long your stampede lasts.", 160, 148, "tiny", P.pink, "center")
+  elseif confirming then
     gfx.text("Start over? Your saved bureau will be replaced.", 160, 154, "small", P.pink, "center")
   end
 end
