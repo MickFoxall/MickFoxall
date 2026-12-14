@@ -75,6 +75,15 @@ function ui.icon(name, x, y, a, flip)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- five little stars for a 0-5 rating (a star shows once you're within a quarter of it)
+function ui.stars(x, y, rating)
+  for i = 1, 5 do
+    lg.setColor(1, 1, 1, (rating >= i - 0.25) and 1 or 0.22)
+    atlas.draw("star", math.floor(x + (i - 1) * 8), math.floor(y))
+  end
+  lg.setColor(1, 1, 1, 1)
+end
+
 function ui.dim(a)
   lg.setColor(P.ink[1], P.ink[2], P.ink[3], a or 0.6)
   lg.rectangle("fill", 0, 0, 320, 240)

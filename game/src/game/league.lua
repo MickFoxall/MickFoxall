@@ -7,6 +7,8 @@ local util = require("src.core.util")
 local log = require("src.core.log")
 local F = require("src.data.firms")
 local CB = require("src.game.clientbook")
+local B = require("src.game.business")
+local R = require("src.game.reviews")
 
 local L = {}
 
@@ -28,10 +30,10 @@ local function hashName(s)
   return h + 1
 end
 
-local function addRival(list, name, area, base, tier)
+local function addRival(list, name, area, base, tier, fake)
   local r = util.rng(hashName(name))
   list[#list + 1] = {
-    name = name, area = area, tier = tier,
+    name = name, area = area, tier = tier, fake = fake or false,
     base = math.max(50, tonumber(base) or 500),
     growth = GROWTH[tier] * (0.6 + r:next() * 0.8),
     phase = r:next() * 6.28,
@@ -68,7 +70,7 @@ local function buildRivals()
       seen[name] = true
       -- most small bureaus are small: skew strengths low
       local s = r:next()
-      addRival(rivals, name, towns[r:int(1, #towns)], 150 + math.floor(s * s * 2300), 1)
+      addRival(rivals, name, towns[r:int(1, #towns)], 150 + math.floor(s * s * 2300), 1, true)
     end
   end
   log.info("League: %d rival firms", #rivals)
@@ -87,14 +89,22 @@ function L.playerScore(G)
   local t = G.totals or {}
   -- mostly "how big and well-run is the bureau now", plus a slow
   -- lifetime-experience trickle. Expansion modules multiply this later.
+  -- mostly "how big and well-run is the bureau now", plus a slow
+  -- lifetime-experience trickle. Tuned so a focused player nears the top
+  -- after ~1,000 game days (about 100 hours).
   local s = (G.rep or 50) * 4
-      + (G.book and (CB.weeklyValue(G) + #CB.active(G) * 40) or 0)
+      + (G.book and (CB.weeklyValue(G) * 3 + #CB.active(G) * 80) or 0)
       + #(G.herd or {}) * 30
-      + (t.done or 0) * 1
-      + (t.fees or 0) * 0.02
-      + (t.battles or 0) * 2
+      + (G.staff and (#G.staff * 120 + B.prestige(G) * 1200) or 0)
+      + (G.reviews and (R.rating(G) - 3) * 400 or 0)
+      + (t.done or 0) * 2
+      + (t.fees or 0) * 0.004
+      + (t.battles or 0) * 3
       + (G.leads or 0) * 10
-      + math.max(0, (G.day or 1) - 1) * 1
+      + math.max(0, (G.day or 1) - 1) * 3
+  -- a curve: small bureaus score low, so the climb is long and steady and
+  -- the top of the table stays a long-term goal (raw 77,000 ~ day 1,000)
+  s = math.max(s * s / 77000, s * 0.15)
   return math.max(0, math.floor(s))
 end
 
@@ -113,13 +123,13 @@ function L.table(G)
   for i = 1, #rivals do
     local f = rivals[i]
     local row = list[i] or {}
-    row.name, row.area, row.tier, row.you = f.name, f.area, f.tier, false
+    row.name, row.area, row.tier, row.you, row.fake = f.name, f.area, f.tier, false, f.fake
     row.pts = L.rivalScore(f, day)
     list[i] = row
   end
   local yi = #rivals + 1
   local me = list[yi] or {}
-  me.name, me.area, me.tier, me.you, me.pts = L.YOU, "Manchester", 0, true, score
+  me.name, me.area, me.tier, me.you, me.pts, me.fake = L.YOU, "Manchester", 0, true, score, false
   list[yi] = me
   for i = #list, yi + 1, -1 do list[i] = nil end
   table.sort(list, byScore)

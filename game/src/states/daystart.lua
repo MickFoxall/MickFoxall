@@ -97,7 +97,7 @@ function S:draw()
     gfx.text("CLIENT NEWS", 20, ny + 3, "smallb", P.gold)
     local load, cap = CB.load(G), CB.capacity(G)
     gfx.text(string.format("Workload %d/%d  ·  %d enquir%s", load, cap, #CB.enquiries(G), #CB.enquiries(G) == 1 and "y" or "ies"),
-      300, ny + 3, "tiny", load > cap and P.bad or P.muted, "right")
+      300, ny + 3, "tiny", CB.over(G) > 0 and P.bad or P.muted, "right")
     local yy = ny + 15
     local news = G.news or {}
     if #news == 0 then

@@ -162,7 +162,8 @@ SCRIPTS.phantom = {
 
 SCRIPTS.league = {
   STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.4), PRESS("a"), STATE("town"), W(0.8),
-  PRESS("start"), W(0.4), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.2), SHOT("l0_pause"),
+  PRESS("start"), W(0.4), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.1), PRESS("down"), W(0.1),
+  PRESS("down"), W(0.1), PRESS("down"), W(0.2), SHOT("l0_pause"),
   PRESS("a"), W(0.6), SHOT("l1_league"),
   FN(function()
     local L = require("src.game.league")
@@ -197,7 +198,7 @@ SCRIPTS.book = {
       -- accept enquiries while there's room, like a sensible player
       for _, id in ipairs(CB.enquiries(G)) do
         local e = G.book[id]
-        if CB.load(G) + e.demand + 1 <= CB.capacity(G) + 1 then CB.accept(G, id) end
+        if CB.load(G) + CB.workload(e) <= CB.capacity(G) + 1 then CB.accept(G, id) end
       end
       -- ditch a nightmare
       for _, id in ipairs(CB.active(G)) do
@@ -240,6 +241,104 @@ SCRIPTS.hq = {
   PRESS("a"), W(1.2), SHOT("h2_remote_task"),
   FN(function() love.event.quit() end),
 }
+
+-- long balance run: a sensible player for 1000 game days (~100 hours)
+SCRIPTS.sim = {
+  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  FN(function()
+    local game = require("src.game.game")
+    local CB = require("src.game.clientbook")
+    local B = require("src.game.business")
+    local R = require("src.game.reviews")
+    local G = game.G
+    local maxTasks, minMoney, maxOver, worstRep = 0, 1e9, 0, 100
+    for d = 1, 1000 do
+      maxTasks = math.max(maxTasks, #G.tasks)
+      for _, t in ipairs(G.tasks) do
+        if love.math.random() < 0.85 then game.completeTask(G, t) end
+      end
+      -- bid on enquiries we have room for
+      for _, id in ipairs(CB.enquiries(G)) do
+        local e = G.book[id]
+        if CB.load(G) + CB.workload(e) <= CB.capacity(G) then
+          local pick = (CB.bidChance(G, id, 3) >= 0.55 and 3) or (CB.bidChance(G, id, 2) >= 0.5 and 2) or 1
+          CB.bid(G, id, pick)
+        end
+      end
+      -- drop nightmares
+      for _, id in ipairs(CB.active(G)) do
+        local e = G.book[id]
+        if e.known and CB.trait(e) == "Nightmare" then CB.ditch(G, id) end
+      end
+      -- hire into free desks when we can afford it
+      if #G.staff < B.seats(G) and G.money > 2000 and #G.candidates > 0 then
+        local best = 1
+        for i, c in ipairs(G.candidates) do if c.skill > G.candidates[best].skill then best = i end end
+        B.hire(G, best)
+      end
+      -- move clients off Bella if she's busy and someone has room
+      if B.loadOf(G, "bella") > 12 then
+        for _, id in ipairs(B.clientsOf(G, "bella")) do
+          local h = B.bestHandler(G, CB.workload(G.book[id]))
+          if h ~= "bella" then G.book[id].handler = h; break end
+        end
+      end
+      -- fix anyone overloaded
+      for _, h in ipairs(B.team(G)) do
+        if h ~= "bella" and B.loadOf(G, h) > B.capOf(G, h) then
+          local ids = B.clientsOf(G, h)
+          if ids[1] then G.book[ids[1]].handler = B.bestHandler(G, CB.workload(G.book[ids[1]])) end
+        end
+      end
+      -- upgrade the office with a cushion
+      local nxt = B.nextOffice(G)
+      if nxt and G.money > nxt.cost * 1.3 and #G.staff >= B.seats(G) then B.upgrade(G) end
+      local sum = game.endDay(G)
+      minMoney = math.min(minMoney, G.money)
+      maxOver = math.max(maxOver, sum.over or 0)
+      worstRep = math.min(worstRep, G.rep)
+      if d % 50 == 0 then
+        log.info("SIM score %d", require("src.game.league").playerScore(G))
+        log.info("SIM day %4d: rank %3d  money %8d  rep %3d  stars %.1f  office %d  staff %2d  clients %2d  load %3d/%3d  bellaTasks %d",
+          G.day, sum.rank or -1, G.money, G.rep, R.rating(G), G.office, #G.staff, #CB.active(G), CB.load(G), CB.capacity(G), #G.tasks)
+      end
+    end
+    log.info("SIM summary: max Bella tasks/day %d, lowest money %d, worst overload %d, lowest rating %d", maxTasks, minMoney, maxOver, worstRep)
+    love.event.quit()
+  end),
+}
+
+local function DOWN(n) local t = {} for i = 1, n do t[#t + 1] = PRESS("down"); t[#t + 1] = W(0.08) end return t end
+local function flat(...)
+  local out = {}
+  for _, part in ipairs({ ... }) do
+    if part.wait or part.press or part.shot or part.fn or part.hold or part.waitState or part.untilState or part.cond then
+      out[#out + 1] = part
+    else
+      for _, p in ipairs(part) do out[#out + 1] = p end
+    end
+  end
+  return out
+end
+
+SCRIPTS.growth = flat(
+  STATE("title"), W(0.3), PRESS("a"), STATE("daystart"), W(0.3), PRESS("a"), STATE("town"), W(0.5),
+  FN(function()
+    local G = require("src.game.game").G
+    local CB = require("src.game.clientbook")
+    G.money = 12000
+    CB.newEnquiry(G); CB.newEnquiry(G)
+  end),
+  PRESS("start"), W(0.3), SHOT("g0_pause"), DOWN(4), PRESS("a"), W(0.5), SHOT("g1_office"),
+  DOWN(3), PRESS("a"), W(0.3), SHOT("g2_hire_menu"), PRESS("a"), W(0.5), SHOT("g3_hired"),
+  PRESS("b"), W(0.3), DOWN(5), PRESS("a"), W(0.5), SHOT("g4_reviews"),
+  PRESS("r"), W(0.3), SHOT("g5_reviews_bureaus"), PRESS("r"), W(0.3), SHOT("g6_reviews_clients"),
+  PRESS("b"), W(0.3), DOWN(3), PRESS("a"), W(0.5), DOWN(5), SHOT("g7_book_enquiry"),
+  PRESS("a"), W(0.3), SHOT("g8_bid_menu"), PRESS("a"), W(0.5), SHOT("g9_bid_result"),
+  PRESS("up"), W(0.1), PRESS("up"), W(0.1), PRESS("up"), W(0.1), PRESS("up"), W(0.1), PRESS("up"), W(0.1), PRESS("up"), W(0.1),
+  PRESS("a"), W(0.3), PRESS("down"), W(0.1), PRESS("a"), W(0.3), SHOT("g10_assign"),
+  FN(function() love.event.quit() end)
+)
 
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour

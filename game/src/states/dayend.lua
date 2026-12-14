@@ -79,11 +79,22 @@ function S:draw()
   row("Calls, emails & app queries answered", tostring(sum.calls), y); y = y + 11
   row("Fees added to invoice", util.money(sum.fees), y, P.gold); y = y + 11
   row("Stampede Rating", (sum.rep >= 0 and "+" or "") .. tostring(sum.rep), y, sum.rep >= 0 and P.teal or P.bad); y = y + 11
+  if sum.staffLines and #sum.staffLines > 0 then
+    local done = 0
+    for _, l in ipairs(sum.staffLines) do done = done + (tonumber(l:match(": (%d+) done")) or 0) end
+    row("Your team's work (" .. done .. " tasks)", "+" .. util.money(sum.staffFees or 0), y, P.teal); y = y + 11
+  end
   if sum.payday then
+    if (sum.costs or 0) > 0 then
+      row("Wages & rent", "-" .. util.money(sum.costs), y, P.coral); y = y + 11
+    end
+    if sum.overdraft then
+      row("Overdraft! The bank manager frowns", "-1 rating", y, P.bad); y = y + 11
+    end
     row("Invoices + weekly retainers", util.money(sum.paid + (sum.retainer or 0)), y, P.gold); y = y + 11
   end
   if (sum.over or 0) > 0 then
-    row("Overstretched! Too many clients", string.format("-%d rating", 2 * sum.over), y, P.bad); y = y + 11
+    row("Overstretched! Too many clients", string.format("-%d rating", math.min(4, 2 * sum.over)), y, P.bad); y = y + 11
   end
   if sum.lead then
     row("Word of mouth: new lead!", "Leads " .. tostring(sum.leads), y, P.lilac); y = y + 11

@@ -17,6 +17,9 @@ local util = require("src.core.util")
 local log = require("src.core.log")
 local clients = require("src.data.clients")
 local prospects = require("src.data.prospects")
+local B = require("src.game.business")
+local R = require("src.game.reviews")
+local F = require("src.data.firms")
 
 local CB = {}
 
@@ -55,9 +58,14 @@ function CB.init(G)
       G.book[id] = { status = "active", pay = s.pay, demand = s.demand, mood = 65, weeks = 0, known = true, joined = 1 }
     end
   end
-  G.capacity = G.capacity or CB.BASE_CAPACITY
   G.news = G.news or {}
+  for _, e in pairs(G.book) do
+    if e.status == "enquiry" and not e.stars then R.rateClient(e) end
+  end
+  B.init(G)
+  R.init(G)
   G.leadsUsed = G.leadsUsed or 0
+  CB.registerGenerated(G)
   -- remove anything for clients that no longer exist in the data
   for id in pairs(G.book) do
     if not clients[id] then G.book[id] = nil end
@@ -114,27 +122,34 @@ function CB.hint(e)
   return HINTS[clamp(e.impression or 3, 1, 5)] .. "?"
 end
 
-function CB.workload(e) return e.demand + 1 end
+function CB.workload(e) return e.demand + (e.size or 1) end
+function CB.weeklyFee(e) return e.pay * CB.RETAINER * (e.size or 1) end
+CB.SIZES = { "Small", "Medium", "Large", "Enterprise" }
 
 function CB.load(G)
   local n = 0
-  for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + e.demand + 1 end end
+  for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + CB.workload(e) end end
   return n
 end
 
-function CB.capacity(G) return G.capacity or CB.BASE_CAPACITY end
+function CB.capacity(G) return B.totalCap(G) end
 
-function CB.over(G) return math.max(0, CB.load(G) - CB.capacity(G)) end
+-- workload above each person's own capacity
+function CB.over(G) return B.overload(G) end
+
+function CB.typicalFee(G, id)
+  return math.floor(55 * CB.feeMult(G, id) / 5 + 0.5) * 5
+end
 
 function CB.feeMult(G, id)
   local e = G.book and G.book[id]
   if not e then return 1 end
-  return 0.6 + 0.2 * e.pay
+  return (0.6 + 0.2 * e.pay) * (1 + 0.35 * ((e.size or 1) - 1))
 end
 
 function CB.retainer(G)
   local n = 0
-  for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + e.pay * CB.RETAINER end end
+  for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + CB.weeklyFee(e) end end
   return n
 end
 
@@ -145,8 +160,9 @@ function CB.weeklyValue(G) return CB.retainer(G) end
 -- task / call helpers
 ------------------------------------------------------------------------
 -- pick an active client, weighted by demand (demanding clients send more work)
-function CB.pickClient(G, avoid)
-  local ids = CB.active(G)
+function CB.pickClient(G, avoid, onlyBella)
+  local ids = onlyBella and B.clientsOf(G, "bella") or CB.active(G)
+  if #ids == 0 then return nil end
   local total = 0
   for _, id in ipairs(ids) do
     if id ~= avoid then total = total + G.book[id].demand + 1 end
@@ -162,12 +178,16 @@ function CB.pickClient(G, avoid)
   return ids[#ids]
 end
 
+-- tasks in YOUR inbox come only from clients you handle personally, so your
+-- own day stays manageable however big the bureau grows (2-5 tasks)
 function CB.taskCount(G)
-  local ids = CB.active(G)
+  local ids = B.clientsOf(G, "bella")
   if #ids == 0 then return 0 end
   local d = 0
   for _, id in ipairs(ids) do d = d + G.book[id].demand end
-  return clamp(2 + math.floor(d / 4), 2, 6)
+  local n = clamp(1 + math.floor(d / 3), 2, 5)
+  if G.day <= 5 then n = math.min(n, 3) end   -- a gentle first week
+  return n
 end
 
 local function addMood(G, id, n)
@@ -206,35 +226,127 @@ local function prospectWeight(G, p)
   return w
 end
 
+-- Made-up clients generated as the bureau grows, so there are always new
+-- (and bigger) businesses to win. They're kept in the save (G.genClients).
+local GEN = {
+  places = { "Pennine", "Irwell", "Mersey", "Northern", "Red Rose", "Cottonopolis", "Moorside", "Brightside",
+    "Ribble", "Bridgewater", "Kingfisher", "Copperworks", "Lark Hill", "Heron", "Saddleback", "Millstone",
+    "Ancoats Yard", "Canal Street", "Weaver", "Spinning Jenny", "Cobblestone", "Rosebud", "Thunder Moor", "Hallé Lane" },
+  kinds = {
+    { "Café", "Barber", "Florist", "Bakery", "Dog Groomers", "Corner Shop", "Tattoo Studio", "Bike Repairs", "Chippy", "Yoga Studio" },
+    { "Restaurants", "Builders", "Dental Practice", "Garden Centre", "Gyms", "Print Works", "Car Sales", "Nurseries" },
+    { "Hotels", "Logistics", "Manufacturing", "Care Group", "College", "Housing", "Brewery", "Cinemas" },
+    { "Retail Group", "Airport Services", "Supermarkets", "Energy", "Leisure Parks", "Engineering Group" },
+  },
+  first = { "Sue", "Gaz", "Ade", "Precious", "Wilf", "Imran", "Jo", "Carmel", "Dev", "Lorraine", "Stu", "Bernie",
+    "Ama", "Pete", "Siobhan", "Rashid", "Val", "Tony", "Nell", "Kwame" },
+  last = { "Oldroyd", "Ashworth", "Butterworth", "Mensah", "Platt", "Haworth", "Qureshi", "Grimshaw", "Duckworth",
+    "Okoro", "Whittaker", "Entwistle", "Chen", "Pilling", "Fairclough", "Ramsbottom" },
+  staff = { "Kim", "Lee", "Sam", "Jess", "Raj", "Tia", "Ola", "Max", "Bea", "Nico", "Ash", "Fern" },
+  pitch = {
+    "We've outgrown our spreadsheet. Can you take it off our hands?",
+    "Our last bureau went quiet on us. Fancy a go?",
+    "Growing fast and need payroll that keeps up.",
+    "We want accurate, on time, every time. Heard that's your thing?",
+  },
+  quirk = {
+    [1] = { "Sends everything early, with a smiley face.", "Barely needs a thing. Bliss." },
+    [2] = { "Organised, give or take.", "Pretty easy-going." },
+    [3] = { "A normal amount of 'just checking...'.", "Fine, once you know their ways." },
+    [4] = { "Changes their mind every Thursday.", "Wants updates. Constantly." },
+    [5] = { "Treats 'urgent' as a lifestyle.", "Emails at 2am, then rings to check you got it." },
+  },
+}
+
+local function registerGen(id, def)
+  if not clients[id] then clients[id] = def end
+end
+
+function CB.registerGenerated(G)
+  for id, def in pairs(G.genClients or {}) do registerGen(id, def) end
+end
+
+-- biggest client size your bureau attracts right now
+function CB.maxSize(G)
+  local off = G.office or 1
+  local rank = (G.league and G.league.rank) or 250
+  local m = 1
+  if off >= 2 or rank <= 120 then m = 2 end
+  if off >= 3 or rank <= 40 then m = 3 end
+  if off >= 4 then m = 4 end
+  return m
+end
+
+local function generateProspect(G)
+  local r = love.math.random
+  G.genClients = G.genClients or {}
+  G.nextGenId = (G.nextGenId or 0) + 1
+  local id = "g" .. G.nextGenId
+  local maxS = CB.maxSize(G)
+  -- mostly near the top of what you can attract
+  local size = clamp(maxS - math.floor((r() ^ 2) * maxS), 1, 4)
+  local kinds = GEN.kinds[size]
+  local kind = kinds[r(1, #kinds)]
+  local place = GEN.places[r(1, #GEN.places)]
+  local demand = r(1, 5)
+  -- the best payers are often demanding... but not always
+  local pay = clamp(math.floor(demand * 0.6 + r(-1, 2) + 0.5), 1, 5)
+  local staff = {}
+  for i = 1, 3 do staff[i] = GEN.staff[r(1, #GEN.staff)] end
+  local def = {
+    name = place .. " " .. kind, short = place .. " " .. kind, kind = kind,
+    owner = GEN.first[r(1, #GEN.first)] .. " " .. GEN.last[r(1, #GEN.last)],
+    staff = staff, remote = true, neon = "#8f7de8",
+    pitch = GEN.pitch[r(1, #GEN.pitch)], quirk = GEN.quirk[demand][r(1, 2)],
+    basePay = pay, baseDemand = demand, baseSize = size,
+  }
+  def.blurb = def.quirk
+  if #def.short > 18 then def.short = place end
+  G.genClients[id] = def
+  registerGen(id, def)
+  return { id = id, pay = pay, demand = demand, size = size }
+end
+
 function CB.newEnquiry(G, reason)
+  -- don't flood the inbox: a few open enquiries at a time
+  if #CB.enquiries(G) >= 3 then return nil end
   local pool, total = {}, 0
+  local maxS = CB.maxSize(G)
   for _, p in ipairs(prospects) do
     local e = G.book[p.id]
     local free = (e == nil) or (e.status == "declined" and G.day - (e.since or 0) > 15)
       or (e.status == "gone" and G.day - (e.since or 0) > 40)
-    if free then
+    if free and (p.size or 1) <= maxS + 1 then
       local w = prospectWeight(G, p)
       pool[#pool + 1] = { p = p, w = w }
       total = total + w
     end
   end
-  if #pool == 0 then return nil end
-  local r = love.math.random() * total
-  local pick = pool[#pool].p
-  for _, it in ipairs(pool) do
-    r = r - it.w
-    if r <= 0 then pick = it.p; break end
+  local pick
+  -- the named characters come first; generated businesses fill in as you grow
+  local useGen = (#pool == 0) or (love.math.random() < math.min(0.85, 0.15 + (maxS - 1) * 0.25))
+  if useGen then
+    pick = generateProspect(G)
+  else
+    local r = love.math.random() * total
+    pick = pool[#pool].p
+    for _, it in ipairs(pool) do
+      r = r - it.w
+      if r <= 0 then pick = it.p; break end
+    end
   end
   -- first impressions can be wrong by one step either way
   local imp = clamp(pick.demand + love.math.random(-1, 1), 1, 5)
   local old = G.book[pick.id]
   G.book[pick.id] = {
-    status = "enquiry", pay = pick.pay, demand = pick.demand, mood = 60,
+    status = "enquiry", pay = pick.pay, demand = pick.demand, size = pick.size or 1, mood = 60,
     weeks = 0, known = false, impression = imp, expires = G.day + CB.ENQUIRY_DAYS,
     timesBefore = old and ((old.timesBefore or 0) + 1) or 0,
   }
+  R.rateClient(G.book[pick.id])
   local c = clients[pick.id]
-  news(G, string.format("New enquiry%s: %s (%s). Check your Client Book!", reason and (" " .. reason) or "", c.name, c.kind), "lilac")
+  news(G, string.format("New enquiry%s: %s (%s, %s). Check your Client Book!", reason and (" " .. reason) or "",
+    c.name, CB.SIZES[pick.size or 1], c.kind), "lilac")
   return pick.id
 end
 
@@ -242,7 +354,64 @@ function CB.accept(G, id)
   local e = G.book[id]
   if not e or e.status ~= "enquiry" then return false end
   e.status, e.joined, e.weeks, e.mood = "active", G.day, 0, 65
+  e.handler = B.bestHandler(G, CB.workload(e))
   return true
+end
+
+------------------------------------------------------------------------
+-- bidding for new clients
+------------------------------------------------------------------------
+CB.BIDS = {
+  { label = "Budget bid", adj = -1, base = 0.88, pull = 0.5 },
+  { label = "Fair bid", adj = 0, base = 0.60, pull = 1.0 },
+  { label = "Premium bid", adj = 1, base = 0.30, pull = 1.3 },
+}
+
+-- how strong your bureau looks: reviews, office prestige and league rank
+function CB.standing(G)
+  local rank = (G.league and G.league.rank) or 250
+  local s = (R.rating(G) - 3.5) * 0.3 + B.prestige(G) * 0.05
+  if rank <= 20 then s = s + 0.22
+  elseif rank <= 50 then s = s + 0.15
+  elseif rank <= 100 then s = s + 0.08
+  elseif rank > 200 then s = s - 0.10
+  elseif rank > 150 then s = s - 0.05 end
+  return s
+end
+
+-- chance to win a client with bid i (1 budget, 2 fair, 3 premium)
+function CB.bidChance(G, id, i)
+  local e = G.book[id]
+  local bid = CB.BIDS[i]
+  if not e or not bid then return 0 end
+  -- popular, well-paying clients have other bureaus queuing up
+  local want = ((e.stars or 3.5) - 3.5) * 0.15 + (e.pay - 3) * 0.07
+  return clamp(bid.base + CB.standing(G) - want * bid.pull, 0.05, 0.97)
+end
+
+function CB.bidPay(G, id, i)
+  local e = G.book[id]
+  return clamp(e.pay + CB.BIDS[i].adj, 1, 5)
+end
+
+local function rivalName()
+  local a = F.fakeFirst or { "Ledger" }
+  local b = F.fakeSecond or { "Payroll" }
+  return a[love.math.random(1, #a)] .. " " .. b[love.math.random(1, #b)]
+end
+
+-- returns won, message
+function CB.bid(G, id, i)
+  local e = G.book[id]
+  if not e or e.status ~= "enquiry" then return false, "" end
+  local c = clients[id]
+  if love.math.random() < CB.bidChance(G, id, i) then
+    e.pay = CB.bidPay(G, id, i)
+    CB.accept(G, id)
+    return true, string.format("You won %s at %s/week!", c.short, util.money(CB.weeklyFee(e)))
+  end
+  e.status, e.since = "declined", G.day
+  return false, string.format("%s went with %s instead. Next time!", c.short, rivalName())
 end
 
 function CB.decline(G, id)
@@ -265,9 +434,11 @@ function CB.ditch(G, id)
   -- and they leave the herd (no more battle help)
   for i = #G.herd, 1, -1 do if G.herd[i] == id then table.remove(G.herd, i) end end
   if e.mood >= 40 then
+    if e.mood >= 70 then R.add(G, 4, clients[id].short, "Sad to go, but they were great to us.") end
     return "We parted as friends. They even said they'd recommend us.", 0
   end
-  return "They weren't thrilled. Word gets around... (-3 rating)", -3
+  R.add(G, e.mood < 20 and 1 or 2, clients[id].short)
+  return "They weren't thrilled, and left a review... (-3 rating)", -3
 end
 
 -- Ask for higher fees. Returns outcome text and whether they left.
@@ -297,8 +468,19 @@ end
 -- daily / weekly
 ------------------------------------------------------------------------
 -- start of each day (after G.day has moved on)
+-- features are introduced a little at a time, as the business grows
+local TIPS = {
+  [1] = "Tip: do today's tasks, answer calls with X, then clock off at HQ.",
+  [3] = "Tip: a new client enquired! Bid for them in the Client Book (Start menu).",
+  [6] = "Tip: Hoofprint Reviews (Start menu) shows what clients say about you, and about them.",
+  [8] = "Tip: hire your first team member in Office & Team. They look after clients for you.",
+  [12] = "Tip: give a client to a team member in the Client Book (Assign to...).",
+  [16] = "Tip: save up to move to the Mill Floor Office: more desks and more prestige.",
+}
+
 function CB.startDay(G, info)
   G.news = {}
+  if TIPS[G.day] then news(G, TIPS[G.day], "teal") end
   -- enquiries expire
   for id, e in pairs(G.book) do
     if e.status == "enquiry" and G.day > (e.expires or 0) then
@@ -307,8 +489,9 @@ function CB.startDay(G, info)
     end
   end
   -- word of mouth turns into real enquiries
-  while (G.leads or 0) > (G.leadsUsed or 0) do
-    G.leadsUsed = (G.leadsUsed or 0) + 1
+  -- every three referrals (perfect days) turn into a real enquiry
+  if (G.leads or 0) - (G.leadsUsed or 0) >= 3 then
+    G.leadsUsed = (G.leadsUsed or 0) + 3
     CB.newEnquiry(G, "(word of mouth)")
   end
   if info.dow == 0 and G.day > 1 then CB.weekly(G) end
@@ -333,7 +516,20 @@ local EVENTS = {
       return c.short .. " is tight on cash and wants discounts. Hmm.", "coral" end },
 }
 
+-- forget generated businesses you parted with long ago (keeps saves small)
+local function pruneGenerated(G)
+  for id in pairs(G.genClients or {}) do
+    local e = G.book[id]
+    if (not e) or ((e.status == "declined" or e.status == "gone") and G.day - (e.since or 0) > 60) then
+      G.genClients[id] = nil
+      G.book[id] = nil
+      clients[id] = nil
+    end
+  end
+end
+
 function CB.weekly(G)
+  pruneGenerated(G)
   for _, id in ipairs(CB.active(G)) do
     local e, c = G.book[id], clients[id]
     e.weeks = (e.weeks or 0) + 1
@@ -366,19 +562,32 @@ function CB.weekly(G)
       e.status, e.since = "gone", G.day
       for i = #G.herd, 1, -1 do if G.herd[i] == id then table.remove(G.herd, i) end end
       G.rep = math.max(0, (G.rep or 0) - 5)
-      news(G, c.short .. " has left in a huff. (-5 rating)", "bad")
+      R.add(G, 1, c.short)
+      news(G, c.short .. " has left in a huff and left a 1-star review. (-5 rating)", "bad")
     end
   end
+  -- staff grow, new candidates apply, clients write reviews
+  B.weekly(G, function(t, c) news(G, t, c) end)
+  R.weekly(G, CB.active(G), clients, B.prestige(G), function(t, c) news(G, t, c) end)
+  -- a grand office is good for your reputation
+  local p = B.prestige(G)
+  if p > 0 then G.rep = math.min(100, (G.rep or 0) + p) end
   -- fresh enquiries every week, more if you have room
   CB.newEnquiry(G)
-  if CB.load(G) < CB.capacity(G) - 3 then CB.newEnquiry(G) end
+  if G.day > 20 and CB.load(G) < CB.capacity(G) - 3 then CB.newEnquiry(G) end
 end
 
 -- end of each day: overstretch costs rating and mood
 function CB.endDay(G)
-  local over = CB.over(G)
-  if over > 0 then
-    for _, id in ipairs(CB.active(G)) do addMood(G, id, -2 * over) end
+  -- only the clients of whoever is overloaded feel it
+  local over = 0
+  for _, h in ipairs(B.team(G)) do
+    local o = math.max(0, B.loadOf(G, h) - B.capOf(G, h))
+    if o > 0 then
+      over = over + o
+      -- capped, so an overloaded team hurts but never spirals out of control
+      for _, id in ipairs(B.clientsOf(G, h)) do addMood(G, id, -math.min(6, 2 * o)) end
+    end
   end
   return over
 end

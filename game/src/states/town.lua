@@ -24,6 +24,8 @@ local T = require("src.data.townmap")
 
 local leagueView = require("src.ui.leagueview")
 local bookView = require("src.ui.clientbookview")
+local officeView = require("src.ui.officeview")
+local reviewsView = require("src.ui.reviewsview")
 local CB = require("src.game.clientbook")
 
 local S = {}
@@ -53,6 +55,18 @@ local toast
 local function openBook(fromPause)
   bookView.open(game.G, function(dr) game.addRep(game.G, dr) end)
   overlay = "book"
+  bookFrom = fromPause and "pause" or nil
+end
+
+local function openOffice(fromPause)
+  officeView.open(game.G)
+  overlay = "office"
+  bookFrom = fromPause and "pause" or nil
+end
+
+local function openReviews(fromPause)
+  reviewsView.open(game.G)
+  overlay = "reviews"
   bookFrom = fromPause and "pause" or nil
 end
 
@@ -222,6 +236,9 @@ local function hqDoor()
         { text = "Open the Client Book", action = function()
           openBook()
         end },
+        { text = "Office & Team", action = function()
+          openOffice()
+        end },
         { text = "Clock off for the day", action = function()
           if pending > 0 then
             dialog.insert({ {
@@ -374,14 +391,9 @@ end
 ------------------------------------------------------------------------
 local function closeOverlay() overlay = nil end
 
-local function openPause()
-  overlay = "pause"
+local openPause
+local function openSettings()
   pauseMenu = Menu.new({
-    { label = "Resume", action = closeOverlay },
-    { label = "Inbox", action = function() overlay = "inbox" end },
-    { label = "My Herd", action = function() overlay = "herd" end },
-    { label = "Client Book", action = function() openBook(true) end },
-    { label = "League Table", action = function() leagueView.open(game.G); overlay = "league" end },
     { label = "Sound", value = function() return save.settings.mute and "Off" or "On" end, action = function() audio.toggleMute() end },
     { label = "Swap A/B", value = function() return save.settings.swapAB and "On" or "Off" end, action = function()
       save.settings.swapAB = not save.settings.swapAB
@@ -400,6 +412,21 @@ local function openPause()
         else save.settings.showTouch = (m == "auto" and "on") or (m == "on" and "off") or "auto" end
         save.writeSettings()
       end },
+    { label = "Back", action = function() openPause() end },
+  }, { x = 95, y = 80, w = 130, onCancel = function() openPause() end })
+end
+
+openPause = function()
+  overlay = "pause"
+  pauseMenu = Menu.new({
+    { label = "Resume", action = closeOverlay },
+    { label = "Inbox", action = function() overlay = "inbox" end },
+    { label = "My Herd", action = function() overlay = "herd" end },
+    { label = "Client Book", action = function() openBook(true) end },
+    { label = "Office & Team", action = function() openOffice(true) end },
+    { label = "Hoofprint Reviews", action = function() openReviews(true) end },
+    { label = "League Table", action = function() leagueView.open(game.G); overlay = "league" end },
+    { label = "Settings", action = function() openSettings() end },
     { label = "Save & Quit to Title", action = function()
       S:autosave()
       overlay = nil
@@ -469,10 +496,11 @@ function S:update(dt)
   elseif overlay == "league" then
     if leagueView.update(dt) then overlay = "pause" end
     return
-  elseif overlay == "book" then
-    if bookView.update(dt) then
+  elseif overlay == "book" or overlay == "office" or overlay == "reviews" then
+    local v = (overlay == "book" and bookView) or (overlay == "office" and officeView) or reviewsView
+    if v.update(dt) then
       overlay = bookFrom
-      if overlay == "pause" and not pauseMenu then openPause() end
+      if overlay == "pause" then openPause() end
     end
     return
   elseif overlay == "inbox" or overlay == "herd" then
@@ -726,6 +754,10 @@ function S:draw()
     leagueView.draw()
   elseif overlay == "book" then
     bookView.draw()
+  elseif overlay == "office" then
+    officeView.draw()
+  elseif overlay == "reviews" then
+    reviewsView.draw()
   end
   dialog.draw()
 end

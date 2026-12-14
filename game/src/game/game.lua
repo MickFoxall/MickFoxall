@@ -7,6 +7,7 @@ local util = require("src.core.util")
 local save = require("src.core.save")
 local log = require("src.core.log")
 local CB = require("src.game.clientbook")
+local B = require("src.game.business")
 
 local game = {}
 
@@ -97,6 +98,20 @@ function game.generateTasks(G)
     end
     return
   end
+  -- staff escalations from yesterday land in your inbox first
+  local esc = G.escalations or {}
+  G.escalations = nil
+  local escKinds = { "tax_code", "bank_change", "sickness", "late_timesheets", "leaver" }
+  for i, x in ipairs(esc) do
+    if clients[x.client] and CB.isActive(G, x.client) then
+      local t = makeTask(G, escKinds[love.math.random(1, #escKinds)], x.client, (12 + i * 2) * 60)
+      if t then
+        t.title = "Escalated: " .. t.title
+        t.brief = x.staff .. " needs you: " .. t.brief
+        G.tasks[#G.tasks + 1] = t
+      end
+    end
+  end
   local count = CB.taskCount(G)
   if count <= 0 then return end
   local kinds = {}
@@ -121,9 +136,11 @@ function game.generateTasks(G)
   -- demanding clients send more of the work
   local last
   for i, k in ipairs(chosen) do
-    local cid = CB.pickClient(G, last)
-    last = cid
-    G.tasks[#G.tasks + 1] = makeTask(G, k, cid, picked[i])
+    local cid = CB.pickClient(G, last, true)
+    if cid then
+      last = cid
+      G.tasks[#G.tasks + 1] = makeTask(G, k, cid, picked[i])
+    end
   end
 end
 
@@ -227,7 +244,7 @@ function game.endDay(G)
   end
   -- too many clients for the office? everyone suffers
   local over = CB.endDay(G)
-  if over > 0 then game.addRep(G, -2 * over) end
+  if over > 0 then game.addRep(G, -math.min(4, 2 * over)) end
   local summary = {
     info = info,
     done = G.today.done,
@@ -254,12 +271,24 @@ function game.endDay(G)
     log.error("league: " .. tostring(rank))
   end
   summary.over = over
+  -- your team handles their own clients' routine work
+  local staffLines, staffFees, escalations = B.staffDay(G, function(id) return CB.typicalFee(G, id) end)
+  G.invoice = G.invoice + staffFees
+  G.totals.fees = (G.totals.fees or 0) + staffFees
+  summary.staffLines, summary.staffFees = staffLines, staffFees
+  G.escalations = escalations
   if info.payday then
     summary.paid = G.invoice
     summary.retainer = CB.retainer(G)
-    G.money = G.money + G.invoice + summary.retainer
+    summary.costs = B.weeklyCosts(G)
+    G.money = G.money + G.invoice + summary.retainer - summary.costs
     G.totals.fees = (G.totals.fees or 0) + summary.retainer
     G.invoice = 0
+    -- never a game over: an overdraft just costs a little rating
+    if G.money < 0 then
+      summary.overdraft = true
+      game.addRep(G, -1)
+    end
   end
   G.day = G.day + 1
   game.startDay(G)

@@ -12,6 +12,8 @@ local audio = require("src.audio.audio")
 local Menu = require("src.ui.menu")
 local clients = require("src.data.clients")
 local CB = require("src.game.clientbook")
+local B = require("src.game.business")
+local R = require("src.game.reviews")
 
 local V = {}
 
@@ -75,6 +77,29 @@ local function openMenu()
   if e.status == "active" then
     items = {
       { label = "Keep them", action = function() closeMenu(); setMsg("Steady as she goes.", P.teal) end },
+      { label = "Assign to...", action = function()
+          local team = {}
+          for _, h in ipairs(B.team(G)) do
+            local hh = h
+            team[#team + 1] = {
+              label = string.format("%s  %d/%d", B.nameOf(G, hh), B.loadOf(G, hh), B.capOf(G, hh)),
+              action = function()
+                e.handler = hh
+                closeMenu()
+                if hh == "bella" then
+                  setMsg(c.short .. " is yours: their work comes to your inbox.", P.teal)
+                else
+                  setMsg(B.nameOf(G, hh) .. " now looks after " .. c.short .. ".", P.teal)
+                end
+                if B.loadOf(G, hh) > B.capOf(G, hh) then
+                  setMsg(B.nameOf(G, hh) .. " is now OVERLOADED. Their clients will suffer.", P.coral)
+                end
+              end,
+            }
+          end
+          team[#team + 1] = { label = "Cancel", action = closeMenu }
+          menu = Menu.new(team, { x = 150, y = 120, w = 154, onCancel = closeMenu, style = "smallb", rowH = 12 })
+        end },
       { label = "Ask for higher fees", action = function()
           local text, left = CB.raiseFees(G, id)
           closeMenu()
@@ -97,28 +122,36 @@ local function openMenu()
         end },
     }
   else
-    items = {
-      { label = "Take them on", action = function()
-          CB.accept(G, id)
+    items = {}
+    for i, bid in ipairs(CB.BIDS) do
+      local bi = i
+      local pct = math.floor(CB.bidChance(G, id, bi) * 100 + 0.5)
+      items[#items + 1] = {
+        label = string.format("%s  %s/wk  %d%%", bid.label:gsub(" bid", ""), util.money(CB.bidPay(G, id, bi) * CB.RETAINER * (e.size or 1)), pct),
+        action = function()
+          local won, text = CB.bid(G, id, bi)
           closeMenu()
-          if CB.over(G) > 0 then
-            setMsg(c.short .. " signed! But you're OVER capacity. Everyone will feel it.", P.coral)
+          if won then
+            if CB.over(G) > 0 then text = text .. " But someone's overloaded now!" end
+            setMsg(text, won and P.good or P.muted)
+            audio.play("fanfare")
           else
-            setMsg(c.short .. " signed! Welcome to the herd... sort of.", P.good)
+            setMsg(text, P.coral)
+            audio.play("bad")
           end
-          audio.play("fanfare")
           rebuild()
-        end },
-      { label = "Politely decline", action = function()
+        end,
+      }
+    end
+    items[#items + 1] = { label = "Politely decline", action = function()
           CB.decline(G, id)
           closeMenu()
           setMsg("You declined " .. c.short .. ". Maybe another time.", P.muted)
           rebuild()
-        end },
-      { label = "Think about it", action = closeMenu },
-    }
+        end }
+    items[#items + 1] = { label = "Think about it", action = closeMenu }
   end
-  menu = Menu.new(items, { x = 170, y = 150, w = 130, onCancel = closeMenu })
+  menu = Menu.new(items, { x = 150, y = 128, w = 154, onCancel = closeMenu, style = "smallb", rowH = 12 })
 end
 
 -- repChange(n) is called when a decision changes your rating
@@ -170,11 +203,11 @@ function V.draw()
 
   -- capacity
   local load, cap = CB.load(G), CB.capacity(G)
-  local over = load > cap
+  local over = CB.over(G) > 0
   gfx.text(string.format("Workload %d / %d", load, cap), 300, 12, "smallb", over and P.bad or P.text, "right")
   ui.bar(210, 24, 90, 4, load / math.max(1, cap), over and P.bad or (load >= cap - 1 and P.gold or P.teal))
   gfx.text(string.format("Retainers %s / week", util.money(CB.retainer(G))), 20, 30, "tiny", P.gold)
-  if over then gfx.text("OVER CAPACITY: rating and moods drop daily", 300, 31, "tiny", P.bad, "right") end
+  if over then gfx.text("Someone's OVERLOADED: reassign or say goodbye", 300, 31, "tiny", P.bad, "right") end
 
   -- list
   for i = 0, VISIBLE - 1 do
@@ -207,7 +240,7 @@ function V.draw()
     local x, y = 158, 44
     gfx.text(c.name, x, y, "bold", P.white, "left", 140)
     y = y + (gfx.textWidth("bold", c.name) > 140 and 22 or 12)
-    gfx.text(string.format("%s  ·  %s%s", c.kind or "", c.owner or "", c.remote and "  ·  remote" or ""), x, y, "tiny", P.muted)
+    gfx.text(string.format("%s  ·  %s  ·  %s", CB.SIZES[e.size or 1] or "", c.kind or "", c.owner or ""), x, y, "tiny", P.muted)
     y = y + 10
     local label, key, desc = CB.trait(e)
     if e.status == "enquiry" or not e.known then
@@ -219,28 +252,44 @@ function V.draw()
       y = y + 9
       gfx.text(desc, x, y, "tiny", P.muted, "left", 140)
     end
-    y = y + 18
+    y = y + 17
+    -- public rating on the review site
+    if e.stars then
+      ui.stars(x, y + 1, e.stars)
+      gfx.text(string.format("%.1f  (%d reviews)", e.stars, e.reviewCount or 0), x + 44, y, "tiny", P.gold)
+      y = y + 10
+    end
     gfx.text("Pay", x, y, "small", P.muted)
     pips(x + 44, y + 2, e.pay, 5, P.gold, true)
-    gfx.text(util.money(e.pay * CB.RETAINER) .. "/wk", 300, y, "tiny", P.gold, "right")
-    y = y + 11
+    gfx.text(util.money(CB.weeklyFee(e)) .. "/wk", 300, y, "tiny", P.gold, "right")
+    y = y + 10
     gfx.text("Demand", x, y, "small", P.muted)
     local known = e.known and e.status ~= "enquiry"
     pips(x + 44, y + 2, e.demand, 5, P.coral, known)
     gfx.text(known and ("+" .. CB.workload(e) .. " load") or "? load", 300, y, "tiny", P.coral, "right")
-    y = y + 11
+    y = y + 10
     if e.status == "active" then
       gfx.text("Mood", x, y, "small", P.muted)
       ui.bar(x + 44, y + 3, 60, 4, e.mood / 100, e.mood < 30 and P.bad or (e.mood < 55 and P.gold or P.good))
       gfx.text(string.format("%d wk", e.weeks or 0), 300, y, "tiny", P.muted, "right")
-      y = y + 13
+      y = y + 10
+      local h = e.handler or "bella"
+      local hl, hc = B.loadOf(G, h), B.capOf(G, h)
+      gfx.text(string.format("Handled by %s  %d/%d", B.nameOf(G, h), hl, hc), x, y, "tiny", hl > hc and P.bad or P.teal)
+      y = y + 10
     else
       gfx.text(string.format("Decide within %d day%s", math.max(0, (e.expires or G.day) - G.day + 1),
         ((e.expires or G.day) - G.day + 1) == 1 and "" or "s"), x, y, "tiny", P.gold)
-      y = y + 11
+      y = y + 10
     end
-    local blurb = (e.status == "enquiry" and c.pitch) or c.quirk or c.blurb or ""
-    if blurb ~= "" then gfx.text("\"" .. blurb .. "\"", x, y, "tiny", P.pink, "left", 140) end
+    local q
+    if e.status == "enquiry" then
+      q = "\"" .. (c.pitch or "") .. "\""
+      if e.quotes then q = q .. "  Reviews: \"" .. e.quotes[1] .. "\"" end
+    else
+      q = "\"" .. (c.quirk or c.blurb or "") .. "\""
+    end
+    gfx.text(q, x, y, "tiny", P.pink, "left", 140)
   end
 
   -- footer
