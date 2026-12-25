@@ -1,6 +1,6 @@
--- Hosts any mini-game module: how-to card, 3-2-1 countdown, timer, result.
--- A mini-game module provides: title, howto, duration, goal, start(params),
--- update(dt, timeLeft), draw(timeLeft), score()
+-- Hosts any mini-game module: how-to screen, 3-2-1 countdown, timer, result.
+-- A mini-game module provides: title, duration, goal, start(params),
+-- update(dt, timeLeft), draw(timeLeft), score(). Its how-to page is in src/data/guides.lua
 
 local gfx = require("src.core.gfx")
 local state = require("src.core.state")
@@ -9,14 +9,15 @@ local log = require("src.core.log")
 local P = require("src.data.palette")
 local ui = require("src.ui.ui")
 local audio = require("src.audio.audio")
+local guide = require("src.ui.guide")
 
 local S = {}
 local GAMES = {
   payslip_sort = "src.minigames.payslip_sort",
 }
 
-local mg, params
-local phase = "howto"
+local mg, params, gameId
+local phase = "count"
 local t = 0
 local timeLeft = 0
 local lastCount = 4
@@ -24,24 +25,27 @@ local success = false
 
 function S:enter(p)
   params = p
-  local path = GAMES[p.game] or GAMES.payslip_sort
-  mg = require(path)
+  gameId = GAMES[p.game] and p.game or "payslip_sort"
+  mg = require(GAMES[gameId])
   mg.start(p)
-  phase = "howto"
+  phase = "count"
   t = 0
   timeLeft = mg.duration
   lastCount = 4
+  guide.reset()
+  guide.open(gameId) -- the countdown waits until this is closed
   audio.playMusic("battle")
 end
 
 function S:update(dt)
+  if guide.isOpen() then guide.update(dt); return end
+  if input.pressed.start and (phase == "count" or phase == "play") then
+    audio.play("select")
+    guide.open(gameId, { paused = true })
+    return
+  end
   t = t + dt
-  if phase == "howto" then
-    if t > 0.4 and input.pressed.a then
-      phase = "count"
-      t = 0
-    end
-  elseif phase == "count" then
+  if phase == "count" then
     local c = 3 - math.floor(t)
     if c ~= lastCount and c >= 1 then
       lastCount = c
@@ -84,15 +88,9 @@ function S:draw()
   ui.bar(10, 8, 300, 5, frac, frac < 0.3 and P.coral or P.teal)
   gfx.text(string.format("%.1fs", math.max(0, timeLeft)), 310, 15, "smallb", frac < 0.3 and P.coral or P.white, "right")
 
+  if guide.isOpen() then guide.draw(); return end
   if phase ~= "play" then gfx.layer() end
-  if phase == "howto" then
-    ui.dim(0.7)
-    ui.panel(30, 50, 260, 120)
-    gfx.glowText(mg.title, 160, 58, "title", P.white, P.magenta, "center")
-    gfx.text(mg.howto, 160, 84, "body", P.text, "center", 230)
-    gfx.text(string.format("Goal: %d in %d seconds", mg.goal, mg.duration), 160, 136, "bold", P.gold, "center")
-    if math.floor(t * 2) % 2 == 0 then gfx.text("Press A to start", 160, 152, "bold", P.pink, "center") end
-  elseif phase == "count" then
+  if phase == "count" then
     ui.dim(0.4)
     local c = 3 - math.floor(t)
     local label = (c >= 1) and tostring(c) or "STAMPEDE!"

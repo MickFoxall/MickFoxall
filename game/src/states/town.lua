@@ -11,6 +11,7 @@ local P = require("src.data.palette")
 local ui = require("src.ui.ui")
 local Menu = require("src.ui.menu")
 local dialog = require("src.ui.dialog")
+local guide = require("src.ui.guide")
 local atlas = require("src.art.atlas")
 local audio = require("src.audio.audio")
 local map = require("src.world.map")
@@ -426,13 +427,14 @@ openPause = function()
     { label = "Office & Team", action = function() openOffice(true) end },
     { label = "Hoofprint Reviews", action = function() openReviews(true) end },
     { label = "League Table", action = function() leagueView.open(game.G); overlay = "league" end },
+    { label = "How to Play & Controls", action = function() guide.open("town", { paused = true, browse = true }) end },
     { label = "Settings", action = function() openSettings() end },
     { label = "Save & Quit to Title", action = function()
       S:autosave()
       overlay = nil
       state.switch("title")
     end },
-  }, { x = 95, y = 60, w = 130, onCancel = closeOverlay })
+  }, { x = 85, y = 60, w = 150, onCancel = closeOverlay })
 end
 
 ------------------------------------------------------------------------
@@ -468,6 +470,11 @@ function S:enter(params)
     if params.taskId and G.minute >= cal.DAY_END then endingDay = false end
   end
   lastMinuteInt = -1
+  -- how-to screen at the start of each work day (once a day, remembered in the save)
+  guide.reset()
+  if G.guideDay ~= G.day then
+    guide.open("town", { onClose = function() G.guideDay = G.day end })
+  end
 end
 
 function S:update(dt)
@@ -482,6 +489,9 @@ function S:update(dt)
     toasts[i].t = toasts[i].t - dt
     if toasts[i].t <= 0 then table.remove(toasts, i) end
   end
+
+  -- the clock, calls and people all wait while the how-to screen is up
+  if guide.isOpen() then guide.update(dt); return end
 
   if dialog.isOpen() then
     dialog.update(dt)
@@ -760,6 +770,7 @@ function S:draw()
     reviewsView.draw()
   end
   dialog.draw()
+  guide.draw()
 end
 
 return S

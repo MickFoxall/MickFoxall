@@ -8,6 +8,7 @@ local util = require("src.core.util")
 local P = require("src.data.palette")
 local ui = require("src.ui.ui")
 local atlas = require("src.art.atlas")
+local guide = require("src.ui.guide")
 local audio = require("src.audio.audio")
 local game = require("src.game.game")
 local C = require("src.data.creatures")
@@ -145,12 +146,20 @@ function S:enter(params)
   queueMsg(cr.intro, function() audio.play("ding", 0.6) end)
   queueMsg("It's clutching a query for " .. (clients[params.client] and clients[params.client].short or "a client") .. "!")
   b.afterMsgs = nextQuery
-  nextMsg()
+  -- how-to screen first; the creature makes its entrance once it's closed
+  guide.reset()
+  guide.open("battle", { onClose = nextMsg })
   audio.playMusic("battle")
   if game.G then game.G.totals.battles = (game.G.totals.battles or 0) + 1 end
 end
 
 function S:update(dt)
+  if guide.isOpen() then guide.update(dt); return end
+  if input.pressed.start and (b.phase == "msgs" or b.phase == "choose") then
+    audio.play("select")
+    guide.open("battle", { paused = true })
+    return
+  end
   b.t = b.t + dt
   b.enemyFlash = math.max(0, b.enemyFlash - dt)
   b.enemyShake = math.max(0, b.enemyShake - dt)
@@ -305,6 +314,7 @@ function S:draw()
       ui.icon("arrow", 300, 222 + math.floor(math.abs(math.sin(b.t * 5)) * 2))
     end
   end
+  guide.draw()
 end
 
 return S
