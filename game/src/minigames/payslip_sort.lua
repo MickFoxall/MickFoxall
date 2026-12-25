@@ -11,7 +11,6 @@ local clients = require("src.data.clients")
 
 local M = {}
 M.title = "SORT THE PAYSLIPS"
-M.howto = "Push each payslip into the right employee's tray. D-pad LEFT, UP or RIGHT. Read the names: the colours get smudged!"
 M.duration = 25
 M.goal = 10
 

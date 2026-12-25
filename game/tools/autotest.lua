@@ -358,6 +358,57 @@ SCRIPTS.modes = {
   FN(function() love.event.quit() end),
 }
 
+-- the how-to screens: before each level, from the pause menu, and pausing inside a level
+local function CHECK(label, f)
+  return FN(function()
+    if f() then log.info("GUIDE OK: %s", label) else log.error("GUIDE FAIL: " .. label) end
+  end)
+end
+local function guideOpen() return require("src.ui.guide").isOpen() end
+local function guideShut() return not guideOpen() end
+local function theGame() return require("src.game.game").G end
+local function mgTime() return upval(require("src.states.minigame").update, "timeLeft") end
+local function battle() return upval(require("src.states.battle").update, "b") end
+
+SCRIPTS.guide = {
+  FN(function() A.keepGuide = true end),
+  STATE("title"), W(0.5), PRESS("a"), W(0.3), PRESS("a"), STATE("daystart"), W(0.6), PRESS("a"), STATE("town"), W(0.3),
+  FN(function() A.m0 = theGame().minute end),
+  W(2), SHOT("i1_day"), CHECK("shown at start of day", guideOpen),
+  CHECK("clock waits", function() return theGame().minute == A.m0 end),
+  PRESS("a"), W(0.5), CHECK("A starts the day", guideShut),
+  PRESS("start"), W(0.3), PRESS("up"), W(0.1), PRESS("up"), W(0.1), PRESS("up"), W(0.2), SHOT("i2_pause_menu"),
+  PRESS("a"), W(0.4), SHOT("i3_from_pause"), CHECK("opens from pause menu", guideOpen),
+  PRESS("r"), W(0.2), SHOT("i4_page2"), PRESS("r"), W(0.2), SHOT("i5_page3"), PRESS("r"), W(0.2),
+  PRESS("b"), W(0.3), CHECK("B goes back", guideShut), SHOT("i6_back_in_pause"), PRESS("b"), W(0.3),
+  FN(function() require("src.core.state").switch("minigame", { game = "payslip_sort", client = "cobble" }) end),
+  STATE("minigame"), W(1), SHOT("i7_payslips"), CHECK("shown before payslips", guideOpen),
+  PRESS("a"), W(4), PRESS("start"), W(0.3), FN(function() A.m0 = mgTime() end),
+  W(2), SHOT("i8_payslips_paused"), CHECK("Start pauses payslips", guideOpen),
+  CHECK("timer waits", function() return mgTime() == A.m0 end),
+  PRESS("start"), W(0.5), CHECK("timer runs again", function() return guideShut() and mgTime() < A.m0 end),
+  FN(function() A.solveSlips = true end), W(9), FN(function() A.solveSlips = false end),
+  PRESS("a"), STATE("town"), W(0.5), CHECK("not repeated mid-day", guideShut),
+  FN(function() require("src.core.state").switch("battle", { creature = "taxcode_gremlin", client = "velvet" }) end),
+  STATE("battle"), W(1), SHOT("i9_battle"), CHECK("shown before battle", guideOpen),
+  PRESS("a"), W(1.5), SHOT("i10_battle_intro"),
+  CHECK("creature intro still plays", function() return battle().msg and battle().msg.text:find("scuttles") end),
+  PRESS("a"), W(1.5), PRESS("a"), W(0.5),
+  CHECK("battle reaches the choices", function() return battle().phase == "choose" end),
+  PRESS("start"), W(0.4), CHECK("Start pauses battle", guideOpen),
+  PRESS("b"), W(0.3), SHOT("i11_battle_resumed"),
+  CHECK("battle resumes where it was", function() return guideShut() and battle().phase == "choose" end),
+  FN(function() require("src.core.state").switch("dayend") end), STATE("dayend"), W(1.5),
+  UNTIL("daystart"), W(0.6), PRESS("a"), STATE("town"), W(0.5),
+  CHECK("shown again on day 2", function() return guideOpen() and theGame().day == 2 end),
+  PRESS("a"), W(0.5),
+  -- quit and continue: same day, so no repeat
+  FN(function() require("src.states.town"):autosave(); require("src.core.state").switch("title") end),
+  STATE("title"), W(0.5), PRESS("a"), STATE("town"), W(0.5),
+  CHECK("not repeated after Continue", function() return guideShut() and theGame().day == 2 end),
+  FN(function() love.event.quit() end),
+}
+
 function A.start(name)
   steps = SCRIPTS[name] or SCRIPTS.tour
   log.info("AUTOTEST %s (%d steps)", name, #steps)
@@ -382,6 +433,12 @@ function A.update(dt)
   if holdBtn then
     holdT = holdT - dt
     if holdT <= 0 then input.virtual[holdBtn] = nil; holdBtn = nil end
+    return
+  end
+  -- close how-to screens so the scripts can get on with it (unless one is testing them)
+  local guide = require("src.ui.guide")
+  if guide.isOpen() and not A.keepGuide then
+    if not require("src.core.state").isFading() then input.virtual.a = true; pressBtn, pressFrames = "a", 2 end
     return
   end
   -- helpers that play the minigames
