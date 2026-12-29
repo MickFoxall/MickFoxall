@@ -11,12 +11,14 @@ local S = {}
 local msg = ""
 local t = 0
 
+-- p.message is the error to show.
 function S:enter(p)
   msg = tostring(p.message or log.lastError or "Unknown error")
   if #msg > 600 then msg = require("src.core.util").usub(msg, 500) end
   t = 0
 end
 
+-- After a second, A returns to the title screen.
 function S:update(dt)
   t = t + dt
   if t > 1 and input.pressed.a then
@@ -24,6 +26,7 @@ function S:update(dt)
   end
 end
 
+-- Draw the message in plain words, with the technical detail below it.
 function S:draw()
   love.graphics.clear(P.bg[1], P.bg[2], P.bg[3], 1)
   ui.panel(10, 10, 300, 220, 1, P.coral)

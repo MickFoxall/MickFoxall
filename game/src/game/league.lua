@@ -19,18 +19,19 @@ L.NOTE = "Just for fun: rival scores are made up by the game."
 -- tier: 3 = giants, 2 = national/regional, 1 = local
 local rivals = nil
 
--- Daily growth by tier. Tuned for the long game: about 5-6 minutes per game
--- day means ~1,000-1,200 game days (about 5 tax years) for a focused 100-hour
--- run to the top, and far longer for side-quest completionists.
--- Day 1,000: locals x~2.7, national x~2, giants x~1.65.
+-- Daily growth by tier: local, national, giant. It compounds, so by day 1,000
+-- locals are about 2.7 times bigger, nationals 2 times and giants 1.65 times.
 local GROWTH = { 0.001, 0.0007, 0.0005 }
 
+-- Turn a name into a number, so each firm always gets the same "random" traits.
 local function hashName(s)
   local h = 7
   for i = 1, #s do h = (h * 31 + s:byte(i)) % 2147483646 end
   return h + 1
 end
 
+-- Add one rival. Its growth and wobble come from its name, so they never change between
+-- games.
 local function addRival(list, name, area, base, tier, fake)
   local r = util.rng(hashName(name))
   list[#list + 1] = {
@@ -42,6 +43,8 @@ local function addRival(list, name, area, base, tier, fake)
   }
 end
 
+-- Build the full rival list once: the firms listed in firms.lua, then 260 generated
+-- local bureaus.
 local function buildRivals()
   rivals = {}
   local seen = {}
@@ -77,6 +80,7 @@ local function buildRivals()
   log.info("League: %d rival firms", #rivals)
 end
 
+-- A rival's score on a given day: compound growth plus a gentle up-and-down wave.
 function L.rivalScore(f, day)
   local d = math.max(0, (day or 1) - 1)
   local v = f.base * (1 + f.growth) ^ d * (1 + f.wobble * math.sin(d * 0.9 + f.phase))
@@ -89,10 +93,7 @@ end
 function L.playerScore(G)
   local t = G.totals or {}
   -- mostly "how big and well-run is the bureau now", plus a slow
-  -- lifetime-experience trickle. Expansion modules multiply this later.
-  -- mostly "how big and well-run is the bureau now", plus a slow
-  -- lifetime-experience trickle. Tuned so a focused player nears the top
-  -- after ~1,000 game days (about 100 hours).
+  -- lifetime-experience trickle
   local s = (G.rep or 50) * 4
       + (G.book and (CB.weeklyValue(G) * 3 + #CB.active(G) * 80) or 0)
       + #(G.herd or {}) * 30
@@ -103,13 +104,14 @@ function L.playerScore(G)
       + (t.battles or 0) * 3
       + (G.leads or 0) * 10
       + math.max(0, (G.day or 1) - 1) * 3
-  -- a curve: small bureaus score low, so the climb is long and steady and
-  -- the top of the table stays a long-term goal (raw 77,000 ~ day 1,000)
+  -- a curve: small bureaus score low, so the climb is long and steady.
+  -- scoreK (see mode.lua) sets how long: a bigger number means a slower climb
   s = math.max(s * s / mode.get(G).scoreK, s * 0.15)
   return math.max(0, math.floor(s))
 end
 
 local cache = { day = -1, score = -1, list = nil, you = 1 }
+-- Sort order: highest points first, then name (ORDER BY pts DESC, name).
 local function byScore(a, b)
   if a.pts == b.pts then return a.name < b.name end
   return a.pts > b.pts
@@ -140,6 +142,7 @@ function L.table(G)
   return list, you
 end
 
+-- Your position and the number of firms in the table.
 function L.rank(G)
   local list, you = L.table(G)
   return you, #list

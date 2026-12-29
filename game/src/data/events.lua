@@ -1,5 +1,14 @@
 -- Real-life payroll bureau headaches, as jokes and flavour (NOT payroll advice).
 -- {client} {owner} {staff} are filled in when a task is created.
+--
+-- Fields used by the lists below:
+--   channel     "phone", "email" or "app" (sets the icon and colour)
+--   fee         £ before the client's own multiplier (CB.feeMult)
+--   time        game minutes the task takes
+--   brief       the inbox text; intro is what the client says at the door
+--   options     always three answers; correct is the number of the right one
+--               (they are shuffled on screen)
+--   good, bad   the reply to a right or wrong answer
 
 local E = {}
 

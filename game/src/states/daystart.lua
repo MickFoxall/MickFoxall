@@ -28,6 +28,7 @@ local FORECAST = {
   clear = "Forecast: sunshine! Shades on (as always).",
 }
 
+-- Prepare the date and the inbox lines once, so drawing is cheap.
 function S:enter()
   t = 0
   local G = game.G
@@ -43,6 +44,7 @@ function S:enter()
   audio.playMusic("town")
 end
 
+-- A or Start begins the working day.
 function S:update(dt)
   t = t + dt
   if t > 0.4 and (input.pressed.a or input.pressed.start) then
@@ -52,6 +54,7 @@ function S:update(dt)
   end
 end
 
+-- Draw the date, weather, today's tasks and the client news (as much as fits).
 function S:draw()
   local lg = love.graphics
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)

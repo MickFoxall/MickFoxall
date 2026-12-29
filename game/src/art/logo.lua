@@ -10,6 +10,7 @@ local logo = {}
 local W, H = 224, 118
 local CLASH = "assets/fonts/clash-display-600.ttf"
 
+-- Draw the buffalo's head from simple shapes, back to front.
 local function paintHead(p)
   local fur, furD, mane = "#4a2c4f", "#3a2140", "#6e3d66"
   local horn, hornD = "#efe3cf", "#bfae94"
@@ -167,6 +168,7 @@ local function stamp(p, m, dx, dy, fill, fillLow, extrude, extrudeCol, outlineCo
   end
 end
 
+-- Paint the head, stamp the two words over it, and keep the result as logo.image.
 function logo.build()
   local id = love.image.newImageData(W, H)
   local p = painter.new(id, 99)

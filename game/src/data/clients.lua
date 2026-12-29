@@ -1,4 +1,11 @@
--- Small-business clients (the "herd"). All fictional.
+-- The four town clients (the "herd"). All fictional.
+--   short, kind       names used where space is tight, and the type of business
+--   owner, ownerId    the owner's name, and their id in people.lua
+--   sign, neon        shop sign sprite (pixelart.lua) and its colour
+--   staff             names used in tasks and on the payslip trays (at least 3)
+--   stats             shown on the My Herd screen, for flavour only
+--   ability           battle bonus, worked out in src/states/battle.lua
+-- clientbook.lua adds the remote clients to this same table when the game runs.
 
 local C = {}
 

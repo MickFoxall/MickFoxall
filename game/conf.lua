@@ -2,6 +2,8 @@
 -- LÖVE configuration. Runs on Windows/Linux (love .), Android (LÖVE for Android)
 -- and PortMaster handhelds (Anbernic RG35XX SP / H700, 640x480).
 
+-- LÖVE calls this once, before the window opens, passing a settings table for us to
+-- change.
 function love.conf(t)
   t.identity = "buffalopayroll"     -- save folder name (love.filesystem handles the OS path)
   t.appendidentity = false

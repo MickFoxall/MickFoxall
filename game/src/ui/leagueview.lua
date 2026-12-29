@@ -1,4 +1,4 @@
--- League Table screen (opened from the pause menu, and from the day-start screen).
+-- League Table screen (opened from the pause menu).
 --   Up/Down scroll, L/R page, X jump to you, B (or A) close.
 
 local gfx = require("src.core.gfx")
@@ -24,6 +24,8 @@ local numCache = {}     -- number -> "12,345"
 local header = ""
 local goalText = ""
 
+-- 12345 to "12,345", remembering the result because this runs for every row every
+-- frame.
 local function commas(n)
   local s = numCache[n]
   if s then return s end
@@ -33,6 +35,7 @@ local function commas(n)
   return s
 end
 
+-- Shorten a name with "..." if it is too wide for its column (also remembered).
 local function fit(name, style)
   local key = style .. name
   local s = short[key]
@@ -46,17 +49,20 @@ local function fit(name, style)
   return s
 end
 
+-- Keep the scroll position inside the list.
 local function clampTop()
   local maxTop = math.max(1, #list - ROWS + 1)
   if top < 1 then top = 1 end
   if top > maxTop then top = maxTop end
 end
 
+-- Scroll so your own row is in the middle.
 local function centreOnYou()
   top = you - math.floor(ROWS / 2)
   clampTop()
 end
 
+-- Fetch the table and prepare the headings.
 function V.open(G)
   list, you = league.table(G)
   local m = require("src.game.mode").get(G)
@@ -84,6 +90,7 @@ function V.update(dt)
   return false
 end
 
+-- Draw the visible rows, scroll bar and colour key.
 function V.draw()
   if not list then return end
   local lg = love.graphics

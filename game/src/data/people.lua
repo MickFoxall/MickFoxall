@@ -1,4 +1,7 @@
 -- Characters in town. All names and characters are original.
+-- client: the town client they own (nil for passers-by)
+-- look: colours for the shared townsperson sprite. H hair, F face, G face shade,
+--   U top, V top shade, W trousers or skirt, O shoes
 -- schedule: list of { startMinute, anchorName } (anchors live in townmap.lua)
 
 return {

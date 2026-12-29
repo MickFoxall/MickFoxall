@@ -14,6 +14,7 @@ local splashT = {}
 sky.level = 0          -- 0 clear, 0.45 drizzle, 1 rain
 local target = 0
 
+-- Create the raindrops once. They are reused for ever.
 function sky.init()
   rainBatch = lg.newSpriteBatch(atlas.image, MAXDROPS * 2, "stream")
   for i = 1, MAXDROPS do
@@ -22,10 +23,12 @@ function sky.init()
   end
 end
 
+-- Set the weather. The rain then fades in or out.
 function sky.setWeather(w)
   target = (w == "rain") and 1 or ((w == "drizzle") and 0.45 or 0)
 end
 
+-- Jump straight to the target weather, without the fade.
 function sky.snap()
   sky.level = target
 end
@@ -62,6 +65,7 @@ function sky.tint(minute)
   return r - c, g - c, b - c * 0.4
 end
 
+-- Fall, splash and recycle the raindrops.
 function sky.update(dt)
   if sky.level < target then sky.level = math.min(target, sky.level + dt * 0.2)
   elseif sky.level > target then sky.level = math.max(target, sky.level - dt * 0.2) end
@@ -81,6 +85,7 @@ function sky.update(dt)
   end
 end
 
+-- Darken the scene for the time of day, then add glows for lamps, windows and signs.
 function sky.drawTintAndLights(minute, lights, camX, camY, time)
   local r, g, b = sky.tint(minute)
   if r < 0.999 or g < 0.999 or b < 0.999 then
@@ -111,6 +116,7 @@ function sky.drawTintAndLights(minute, lights, camX, camY, time)
   end
 end
 
+-- Draw all the drops and splashes in one go.
 function sky.drawRain()
   local active = math.floor(MAXDROPS * sky.level)
   if active <= 0 then return end

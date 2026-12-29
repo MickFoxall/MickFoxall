@@ -20,14 +20,18 @@ local lg = love.graphics
 local MAX_COMPOSURE = 30
 local b = {}   -- battle state
 
+-- Is this client in the herd? Each one gives a different battle bonus.
 local function hasHerd(id)
   return game.G and game.inHerd(game.G, id)
 end
 
+-- Add a message to the queue. fn (optional) runs when that message appears, so damage
+-- and sounds match the words.
 local function queueMsg(text, fn)
   b.msgs[#b.msgs + 1] = { text = text, fn = fn }
 end
 
+-- Show the next queued message. Returns false when there are none left.
 local function nextMsg()
   local m = table.remove(b.msgs, 1)
   if not m then
@@ -42,17 +46,20 @@ local function nextMsg()
   return true
 end
 
+-- The creature asks its next query and the player gets to choose.
 local function nextQuery()
   b.qi = b.qi % #b.queries + 1
   b.query = b.queries[b.qi]
   b.phase = "choose"
 end
 
+-- End the battle. update() then returns to town with the result.
 local function finish(success)
   b.phase = "done"
   b.success = success
 end
 
+-- After both sides have acted: has someone won, or is there another query?
 local function afterTurn()
   if b.enemyHp <= 0 then
     queueMsg(b.creature.outro, function() audio.play("fanfare") end)
@@ -72,6 +79,8 @@ local function afterTurn()
   b.afterMsgs = nextQuery
 end
 
+-- Bella uses response number mi. Works out the damage, then queues the messages that
+-- apply it. A matching response does 10 to 13, a wrong one 3; sunglasses double it.
 local function useMove(mi)
   local move = C.moves[mi]
   local q = b.query
@@ -124,6 +133,7 @@ local function useMove(mi)
   nextMsg()
 end
 
+-- Set up a new battle. params: creature (key in creatures.lua), taskId and client.
 function S:enter(params)
   local cr = C[params.creature] or C.taxcode_gremlin
   b = {
@@ -153,6 +163,8 @@ function S:enter(params)
   if game.G then game.G.totals.battles = (game.G.totals.battles or 0) + 1 end
 end
 
+-- One frame. b.phase is where we are: "msgs" (showing messages), "choose" (player
+-- picks), "done" then "leaving" (going back to town).
 function S:update(dt)
   if guide.isOpen() then guide.update(dt); return end
   if input.pressed.start and (b.phase == "msgs" or b.phase == "choose") then
@@ -216,6 +228,8 @@ end
 
 local TYPE_COL = { confusion = P.lilac, data = P.teal, panic = P.coral, official = P.gold }
 
+-- Draw the two fighters, their bars, the query, and either the messages or the four
+-- responses.
 function S:draw()
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)
   -- backdrop: neon office floor

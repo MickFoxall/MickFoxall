@@ -27,16 +27,21 @@ local groundBatch, propBatch, overBatch, waterBatch, litBatch
 local waterFrame = 0
 local waterTimer = 0
 
+-- Position of tile x, y in the flat lists used here (x and y count from 0, Lua lists
+-- from 1).
 local function idx(x, y) return y * W + x + 1 end
 map.idx = idx
 
+-- Is this tile on the map?
 local function inb(x, y) return x >= 0 and y >= 0 and x < W and y < H end
 
+-- Does this tile block movement? Everything off the map does.
 function map.solidAt(tx, ty)
   if not inb(tx, ty) then return true end
   return solid[idx(tx, ty)] == true
 end
 
+-- The terrain letter of a tile (listed in townmap.lua).
 function map.terrainAt(tx, ty)
   if not inb(tx, ty) then return nil end
   return terrain[idx(tx, ty)]
@@ -54,6 +59,7 @@ function map.rectFree(x, y, w, h)
   return true
 end
 
+-- Set the picture for a tile and, optionally, whether it is solid.
 local function setTile(x, y, name, isSolid)
   if not inb(x, y) then return end
   local i = idx(x, y)
@@ -64,6 +70,8 @@ end
 ------------------------------------------------------------------------
 -- Build
 ------------------------------------------------------------------------
+-- Paint the rectangles from townmap.lua in order, later ones over earlier ones, then
+-- choose a picture for every tile.
 local function buildTerrain()
   for _, op in ipairs(T.ops) do
     local code, x, y, w, h = op[1], op[2], op[3], op[4], op[5]
@@ -110,10 +118,12 @@ local function buildTerrain()
   end
 end
 
+-- Remember a light, for sky.lua to draw when it gets dark.
 local function addLight(px, py, r, col, kind)
   map.lights[#map.lights + 1] = { x = px, y = py, r = r, col = col, kind = kind }
 end
 
+-- Place each building tile by tile, note its door, light some windows and add its sign.
 local function buildBuildings()
   local r = util.rng(77)
   for _, b in ipairs(T.buildings) do
@@ -170,6 +180,8 @@ local function buildBuildings()
   end
 end
 
+-- Place trees, lamps, benches and so on. Trees and lamps are split in two so Bella can
+-- walk behind the top half.
 local function buildProps()
   for _, pr in ipairs(T.props) do
     local kind, x, y = pr[1], pr[2], pr[3]
@@ -189,6 +201,8 @@ local function buildProps()
   end
 end
 
+-- Build the town once at loading. The tiles go into "sprite batches", which draw
+-- hundreds of tiles in one go, important on a small handheld.
 function map.build()
   terrain, tile, solid = {}, {}, {}
   map.doors, map.lights, map.signs, map.windows, map.waterCells = {}, {}, {}, {}, {}
@@ -220,6 +234,7 @@ function map.build()
   buildProps()
 end
 
+-- Animate the water by swapping between two pictures.
 function map.update(dt)
   waterTimer = waterTimer + dt
   if waterTimer > 0.6 then
@@ -246,6 +261,7 @@ function map.drawGround(night)
   lg.draw(propBatch)
 end
 
+-- Draw the neon shop signs. The HQ sign flickers now and then.
 function map.drawSigns(time)
   for _, s in ipairs(map.signs) do
     atlas.draw(s.board, s.x, s.y)
@@ -260,6 +276,7 @@ function map.drawSigns(time)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Draw treetops and lamp heads, above the characters.
 function map.drawOverhead()
   lg.setColor(1, 1, 1, 1)
   lg.draw(overBatch)

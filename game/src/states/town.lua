@@ -53,46 +53,57 @@ local lastMoney, lastRep, lastShades = -1, -1, -1
 -- helpers
 ------------------------------------------------------------------------
 local toast
+
+-- Open the Client Book. fromPause decides whether closing it returns to the pause menu.
+-- The book reports rating changes back through the function passed in.
 local function openBook(fromPause)
   bookView.open(game.G, function(dr) game.addRep(game.G, dr) end)
   overlay = "book"
   bookFrom = fromPause and "pause" or nil
 end
 
+-- Open Office & Team.
 local function openOffice(fromPause)
   officeView.open(game.G)
   overlay = "office"
   bookFrom = fromPause and "pause" or nil
 end
 
+-- Open Hoofprint Reviews.
 local function openReviews(fromPause)
   reviewsView.open(game.G)
   overlay = "reviews"
   bookFrom = fromPause and "pause" or nil
 end
 
+-- Show a short message near the top of the screen for about 3 seconds (3 at most).
 toast = function(text, col)
   toasts[#toasts + 1] = { text = text, t = 3.2, col = col or P.text }
   if #toasts > 3 then table.remove(toasts, 1) end
 end
 
+-- Jump the clock forward: tasks and calls take game time.
 local function advanceTime(mins)
   local G = game.G
   G.minute = math.min(cal.DAY_END, G.minute + mins)
   if mins >= 5 then toast(string.format("+%d min", mins), P.muted) end
 end
 
+-- Sprite name for a client owner's face, or nil if they have no character in town.
 local function portraitFor(clientId)
   local c = clients[clientId]
   if c and c.ownerId and atlas.q(c.ownerId .. "_down_0") then return c.ownerId .. "_down_0" end
   return nil
 end
 
+-- Find a townsperson by id. Not used at the moment.
 local function npcById(id)
   for _, n in ipairs(E.npcs) do if n.id == id then return n end end
   return nil
 end
 
+-- Pixel position of the door where a client's work is done. Clients without a building
+-- use HQ.
 local function doorPos(clientId)
   local c = clients[clientId]
   -- remote clients' work is done at HQ
@@ -101,6 +112,8 @@ local function doorPos(clientId)
   return b.door * TS + 8, (b.y + b.h - 1) * TS
 end
 
+-- Save, including where Bella is standing. Also called by main.lua when the app closes
+-- or loses focus.
 function S:autosave()
   local G = game.G
   if not G then return end
@@ -111,6 +124,8 @@ end
 ------------------------------------------------------------------------
 -- world setup
 ------------------------------------------------------------------------
+-- Set up the town for a new day or a loaded game: positions, pickups, weather and
+-- timers.
 local function initWorld()
   local G = game.G
   worldDay = G.day
@@ -135,6 +150,7 @@ end
 ------------------------------------------------------------------------
 -- tasks
 ------------------------------------------------------------------------
+-- Mark a task done and celebrate. ownerLine (optional) is what the client says.
 local function finishTask(task, ownerLine)
   local G = game.G
   local joined = game.completeTask(G, task)
@@ -149,6 +165,9 @@ local function finishTask(task, ownerLine)
   end
 end
 
+-- Begin a task at the client's door, using its method from events.lua: a quiz (answered
+-- here), a mini-game or a battle (which switch to another screen and come back through
+-- S:enter).
 local function startTask(task)
   local def = events.tasks[task.kind]
   local c = clients[task.client]
@@ -194,6 +213,7 @@ local function startTask(task)
   end
 end
 
+-- Find one of today's tasks by id.
 local function taskById(id)
   for _, t in ipairs(game.G.tasks) do if t.id == id then return t end end
   return nil
@@ -202,18 +222,22 @@ end
 ------------------------------------------------------------------------
 -- interactions
 ------------------------------------------------------------------------
+-- End the day.
 local function clockOff()
   endingDay = true
   S:autosave()
   state.switch("dayend")
 end
 
+-- Copy a list of choices, leaving out any marked hidden.
 local function withoutHidden(list)
   local out = {}
   for _, it in ipairs(list) do if not it.hidden then out[#out + 1] = it end end
   return out
 end
 
+-- The HQ menu: work for clients without a building, Client Book, Office & Team, clock
+-- off, save.
 local function hqDoor()
   local G = game.G
   local pending = #game.pendingTasks(G)
@@ -264,6 +288,8 @@ local function hqDoor()
   })
 end
 
+-- Chat to a townsperson. The first chat each day adds friendship, and a client with an
+-- open task then starts it.
 local function talkTo(n)
   local G = game.G
   n.talking = true
@@ -282,6 +308,7 @@ local function talkTo(n)
   end)
 end
 
+-- The A button: talk to whoever is in front of Bella, or use the door or sign there.
 local function interact()
   local G = game.G
   -- people first
@@ -323,6 +350,7 @@ end
 ------------------------------------------------------------------------
 -- calls, emails, app queries
 ------------------------------------------------------------------------
+-- Answer the ringing call, email or app query. The answers are shuffled each time.
 local function answerCall()
   local G = game.G
   local r = ringing
@@ -355,6 +383,8 @@ local function answerCall()
   dialog.open({ page })
 end
 
+-- Count down to the next call, and down again while one is ringing. The more demanding
+-- your clients, the more calls in a day (2 to 7).
 local function updateCalls(dt)
   local G = game.G
   if ringing then
@@ -390,9 +420,11 @@ end
 ------------------------------------------------------------------------
 -- pause / inbox / herd
 ------------------------------------------------------------------------
+-- Back to walking around.
 local function closeOverlay() overlay = nil end
 
 local openPause
+-- The Settings page of the pause menu.
 local function openSettings()
   pauseMenu = Menu.new({
     { label = "Sound", value = function() return save.settings.mute and "Off" or "On" end, action = function() audio.toggleMute() end },
@@ -417,6 +449,7 @@ local function openSettings()
   }, { x = 95, y = 80, w = 130, onCancel = function() openPause() end })
 end
 
+-- The pause menu.
 openPause = function()
   overlay = "pause"
   pauseMenu = Menu.new({
@@ -440,6 +473,8 @@ end
 ------------------------------------------------------------------------
 -- state callbacks
 ------------------------------------------------------------------------
+-- Arrive in town. params is empty for a new day; after a mini-game or battle it holds {
+-- from, success, taskId } and the task is finished here.
 function S:enter(params)
   local G = game.G
   if not G then
@@ -477,6 +512,9 @@ function S:enter(params)
   end
 end
 
+-- One frame of town life. Whatever is on top gets the buttons and everything beneath it
+-- waits: how-to screen first, then dialogue, then menus, then the town itself. That is
+-- why there are so many early returns.
 function S:update(dt)
   local G = game.G
   if not G then return end
@@ -580,6 +618,7 @@ end
 ------------------------------------------------------------------------
 -- drawing
 ------------------------------------------------------------------------
+-- Rebuild the top bar's texts only when a value has changed.
 local function refreshHudStrings(G)
   local mi = math.floor(G.minute)
   if clockStr == "" or mi ~= S._lastClock then
@@ -595,6 +634,8 @@ local function refreshHudStrings(G)
   if G.shades ~= lastShades then lastShades = G.shades; shadesStr = tostring(G.shades) end
 end
 
+-- Point at the door for the selected task: bouncing above it, or at the screen edge if
+-- it is out of view.
 local function drawTargetArrow(G)
   local pending = game.pendingTasks(G)
   local task = pending[selTask]
@@ -616,6 +657,7 @@ local function drawTargetArrow(G)
   end
 end
 
+-- Draw the top bar, the task tracker, the ringing notice and the toasts.
 local function drawHud(G)
   refreshHudStrings(G)
   -- top bar
@@ -678,6 +720,7 @@ local function drawHud(G)
   end
 end
 
+-- Draw today's tasks with their status.
 local function drawInbox(G)
   ui.dim(0.6)
   ui.panel(14, 20, 292, 200)
@@ -697,6 +740,7 @@ local function drawInbox(G)
   gfx.text(string.format("To invoice on pay day: %s", util.money(G.invoice)), 24, 206, "smallb", P.gold)
 end
 
+-- Draw the clients who help in battles, and their friendship hearts.
 local function drawHerd(G)
   ui.dim(0.6)
   ui.panel(14, 20, 292, 200)
@@ -720,6 +764,8 @@ local function drawHerd(G)
   end
 end
 
+-- Draw everything from back to front: ground, people, treetops, lighting, rain, then
+-- the text and menus.
 function S:draw()
   local G = game.G
   if not G then return end

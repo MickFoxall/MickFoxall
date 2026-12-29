@@ -14,12 +14,14 @@ local timer = 0
 local renderer = "?"
 local font = nil
 
+-- Note the graphics renderer (shown on the overlay, handy for handheld problems).
 function debug.init()
   local ok, name, version, vendor, device = pcall(love.graphics.getRendererInfo)
   if ok then renderer = tostring(name) .. " " .. tostring(version) .. " / " .. tostring(device) end
   log.info("Renderer: %s", renderer)
 end
 
+-- Rebuild the eight text lines of the overlay.
 local function refresh(stateName)
   local stats = love.graphics.getStats()
   local w, h = love.graphics.getDimensions()
@@ -35,6 +37,7 @@ local function refresh(stateName)
 end
 
 local pendingState = nil
+-- Ask for fresh numbers twice a second, so the overlay itself costs very little.
 function debug.update(dt, stateName)
   if not debug.visible then return end
   timer = timer - dt
@@ -44,12 +47,15 @@ function debug.update(dt, stateName)
   end
 end
 
+-- Show or hide the overlay.
 function debug.toggle(stateName)
   debug.visible = not debug.visible
   timer = 0
   if debug.visible then refresh(stateName) end
 end
 
+-- Draw the overlay (if on), and the red banner (always) for 6 seconds after an error.
+-- Works in real screen pixels, not the 320x240 canvas.
 function debug.draw()
   local lg = love.graphics
   local sw, sh = lg.getDimensions()

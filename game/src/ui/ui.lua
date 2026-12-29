@@ -6,6 +6,7 @@ local atlas = require("src.art.atlas")
 local ui = {}
 local lg = love.graphics
 
+-- Set the drawing colour from a palette entry, with optional transparency.
 local function setc(c, a)
   lg.setColor(c[1], c[2], c[3], (c[4] or 1) * (a or 1))
 end
@@ -69,6 +70,7 @@ function ui.buttonGlyph(x, y, col)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Draw a sprite from the atlas at whole-pixel coordinates.
 function ui.icon(name, x, y, a, flip)
   lg.setColor(1, 1, 1, a or 1)
   atlas.draw(name, math.floor(x), math.floor(y), flip)
@@ -84,6 +86,7 @@ function ui.stars(x, y, rating)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Darken the whole picture, before drawing a window over it.
 function ui.dim(a)
   lg.setColor(P.ink[1], P.ink[2], P.ink[3], a or 0.6)
   lg.rectangle("fill", 0, 0, 320, 240)

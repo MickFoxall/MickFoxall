@@ -26,6 +26,8 @@ local QUIPS_MEH = {
   "Even the best herds have off days. Shades on, chin up.",
 }
 
+-- Close the day. game.endDay does all the sums and saves; this screen only shows the
+-- summary table it returns.
 function S:enter()
   t = 0
   sum = game.endDay(game.G)
@@ -42,6 +44,7 @@ function S:enter()
   audio.stopMusic()
 end
 
+-- Let the coins fall, then A goes to the next morning (or the victory screen, once).
 function S:update(dt)
   t = t + dt
   for _, c in ipairs(coins) do
@@ -54,11 +57,14 @@ function S:update(dt)
   end
 end
 
+-- Draw one "label ... value" line.
 local function row(label, value, y, col)
   gfx.text(label, 50, y, "body", P.muted)
   gfx.text(value, 270, y, "bold", col or P.text, "right")
 end
 
+-- Draw the summary. Lines only appear when they apply, so y moves down as they are
+-- added.
 function S:draw()
   local lg = love.graphics
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)

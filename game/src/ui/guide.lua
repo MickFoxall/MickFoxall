@@ -18,22 +18,26 @@ local page = nil       -- id of the page on show, nil when closed
 local opts = {}
 local t = 0
 
+-- Position of the current page in the flick-through order.
 local function pageIndex()
   for i, id in ipairs(pages.order) do if id == page then return i end end
   return 1
 end
 
+-- Show page id from guides.lua. The options are listed at the top of this file.
 function guide.open(id, o)
   page = pages[id] and id or "town"
   opts = o or {}
   t = 0
 end
 
+-- Is a how-to screen showing?
 function guide.isOpen() return page ~= nil end
 
 -- forget the screen without running onClose (used when a level is entered)
 function guide.reset() page, opts = nil, {} end
 
+-- One frame: flick pages (when browsing) or close.
 function guide.update(dt)
   if not page then return end
   t = t + dt
@@ -67,6 +71,8 @@ local function cap(label, x, y, w)
   gfx.text(label, x + w / 2, y + 0.5, "smallb", P.white, "center")
 end
 
+-- Draw the current page. Steps are measured as they are drawn, so longer text pushes
+-- the controls down.
 function guide.draw()
   if not page then return end
   local pg = pages[page]

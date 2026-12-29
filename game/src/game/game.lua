@@ -13,6 +13,8 @@ local game = {}
 
 game.G = nil
 
+-- Start a new game and return its state table G. G is the whole save file: every field
+-- is described in docs/GAME-DATA.md.
 function game.new(modeKey)
   local G = {
     mode = modeKey or "long",  -- game length: quick / medium / long (see mode.lua)
@@ -40,6 +42,8 @@ function game.new(modeKey)
   return G
 end
 
+-- Take a loaded save and make it the current game, filling in anything an older version
+-- did not have.
 function game.load(G)
   game.G = G
   -- fill in anything newer versions added
@@ -57,11 +61,15 @@ function game.load(G)
   return G
 end
 
+-- Replace {placeholders} in a text: fill("Hi {owner}", { owner = "Kev" }) gives "Hi
+-- Kev".
 local function fill(s, t)
   return (s:gsub("{(%w+)}", function(k) return t[k] or k end))
 end
 game.fill = fill
 
+-- Create one inbox task from its template in events.lua. The fee is adjusted for the
+-- client and rounded to £5.
 local function makeTask(G, kind, clientId, deadline)
   local def = events.tasks[kind]
   local c = clients[clientId]
@@ -86,11 +94,14 @@ local function makeTask(G, kind, clientId, deadline)
   return task
 end
 
+-- The placeholder values for a task's texts (see fill above).
 function game.taskVars(task)
   local c = clients[task.client]
   return { client = c.short, owner = c.owner, staff = task.staff or "someone" }
 end
 
+-- Fill today's inbox: a fixed set on day 1, otherwise yesterday's staff escalations
+-- plus a random mix from the clients Bella handles herself.
 function game.generateTasks(G)
   G.tasks = {}
   if G.day == 1 then
@@ -145,12 +156,15 @@ function game.generateTasks(G)
   end
 end
 
+-- Pick today's weather: 45% rain, 30% drizzle, 25% clear. Day 1 is always drizzle.
 function game.rollWeather(G)
   local r = love.math.random()
   if r < 0.45 then G.weather = "rain" elseif r < 0.75 then G.weather = "drizzle" else G.weather = "clear" end
   if G.day == 1 then G.weather = "drizzle" end
 end
 
+-- Set up a new morning: reset the clock and today's counters, then run the client
+-- updates and fill the inbox. Clients come first, because the inbox depends on them.
 function game.startDay(G)
   G.minute = cal.DAY_START
   G.today = { done = 0, missed = 0, fees = 0, rep = 0, calls = 0, callsMissed = 0 }
@@ -163,17 +177,21 @@ function game.startDay(G)
   game.generateTasks(G)
 end
 
+-- Change the Stampede Rating by n (kept between 0 and 100) and count it in today's
+-- total.
 function game.addRep(G, n)
   local before = G.rep
   G.rep = util.clamp(G.rep + n, 0, 100)
   G.today.rep = G.today.rep + (G.rep - before)
 end
 
+-- Change friendship with one of the four town clients (0 to 10).
 function game.addFriend(G, clientId, n)
   if not clientId or G.friends[clientId] == nil then return end
   G.friends[clientId] = util.clamp(G.friends[clientId] + n, 0, 10)
 end
 
+-- Has this client joined your herd (and so helps in battles)?
 function game.inHerd(G, clientId)
   for _, id in ipairs(G.herd) do if id == clientId then return true end end
   return false
@@ -200,6 +218,7 @@ function game.completeTask(G, task)
   return false
 end
 
+-- Today's tasks that are neither done nor missed.
 function game.pendingTasks(G)
   local list = {}
   for _, t in ipairs(G.tasks) do if not t.done and not t.missed then list[#list + 1] = t end end
@@ -223,6 +242,7 @@ function game.checkDeadlines(G)
   return missedNow
 end
 
+-- The first open task for a client, or nil.
 function game.taskFor(G, clientId)
   for _, t in ipairs(G.tasks) do
     if t.client == clientId and not t.done and not t.missed then return t end
@@ -258,7 +278,7 @@ function game.endDay(G)
     paid = 0,
     perfect = (G.today.missed == 0 and G.today.callsMissed == 0),
   }
-  -- word of mouth: a perfect day earns a referral lead (used by the future marketing module)
+  -- word of mouth: a perfect day earns a referral lead (see CB.startDay)
   if summary.perfect and summary.done > 0 then
     G.leads = (G.leads or 0) + 1
     summary.lead = true

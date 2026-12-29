@@ -4,6 +4,7 @@
 --   pay    1-5  how much they pay (weekly retainer and task fees)
 --   demand 1-5  how much work, chasing and drama they bring (hidden until they sign)
 --   pitch       what they say when they enquire
+--   staff       names used in tasks and on the payslip trays (use at least 3)
 --   quirk       a line that hints at what they're really like
 --
 -- The best payers are often the most demanding... but not always.

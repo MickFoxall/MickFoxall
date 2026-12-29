@@ -34,10 +34,12 @@ M.MODES = {
   },
 }
 
+-- The settings row for this game's length.
 function M.get(G)
   return M.MODES[(G and G.mode) or "long"] or M.MODES.long
 end
 
+-- The name of this game's length ("quick", "medium" or "long").
 function M.key(G)
   local k = G and G.mode
   if M.MODES[k] then return k end

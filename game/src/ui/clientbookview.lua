@@ -27,10 +27,13 @@ local onRepChange = nil
 
 local LIST_X, LIST_Y, ROW_H, VISIBLE = 18, 46, 11, 14
 
+-- Show a message at the bottom for 4 seconds.
 local function setMsg(text, col)
   msg, msgT, msgCol = text, 4, col or P.text
 end
 
+-- Remake the list of rows from the save, after opening the screen or any decision.
+-- Headings and notes cannot be selected.
 local function rebuild()
   rows = {}
   rows[#rows + 1] = { kind = "head", label = "YOUR CLIENTS" }
@@ -48,12 +51,14 @@ local function rebuild()
   end
 end
 
+-- The selected client's id and book row, or nil.
 local function current()
   local r = rows[sel]
   if r and r.kind == "client" then return r.id, G.book[r.id] end
   return nil
 end
 
+-- Move the selection up (-1) or down (1), skipping headings and scrolling if needed.
 local function move(dir)
   local n = #rows
   local i = sel
@@ -67,8 +72,11 @@ local function move(dir)
   if top > 1 and rows[top - 1].kind == "head" and sel - (top - 1) < VISIBLE then top = top - 1 end
 end
 
+-- Close the decision menu.
 local function closeMenu() menu = nil end
 
+-- Open the decisions for the selected client: keep, assign, raise fees or part ways for
+-- clients; three bids or decline for enquiries.
 local function openMenu()
   local id, e = current()
   if not id then return end
@@ -177,8 +185,10 @@ function V.update(dt)
   return false
 end
 
+-- A palette colour by name, with a safe default.
 local function colOf(key) return P[key] or P.text end
 
+-- Draw a row of small squares, n of max filled in. All grey if not known yet.
 local function pips(x, y, n, max, col, known)
   local lg = love.graphics
   for i = 1, max do
@@ -194,6 +204,8 @@ local function pips(x, y, n, max, col, known)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Draw the workload bar, the list on the left and the selected client's details on the
+-- right.
 function V.draw()
   if not G then return end
   local lg = love.graphics
