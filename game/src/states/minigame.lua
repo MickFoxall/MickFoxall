@@ -23,6 +23,8 @@ local timeLeft = 0
 local lastCount = 4
 local success = false
 
+-- p.game is the mini-game's key in GAMES above; p.taskId and p.client come from the
+-- town.
 function S:enter(p)
   params = p
   gameId = GAMES[p.game] and p.game or "payslip_sort"
@@ -37,6 +39,8 @@ function S:enter(p)
   audio.playMusic("battle")
 end
 
+-- One frame. phase goes "count" (3-2-1), "play", "result", then "leaving" (back to
+-- town).
 function S:update(dt)
   if guide.isOpen() then guide.update(dt); return end
   if input.pressed.start and (phase == "count" or phase == "play") then
@@ -80,6 +84,7 @@ function S:update(dt)
   end
 end
 
+-- The mini-game draws itself, then the timer, countdown and result go on top.
 function S:draw()
   mg.draw(timeLeft)
   local lg = love.graphics

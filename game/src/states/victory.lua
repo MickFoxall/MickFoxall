@@ -21,12 +21,14 @@ local N = 60
 local px, py, pv, pk = {}, {}, {}, {}
 local stats = {}
 
+-- Seconds as "6h 23m".
 local function hoursText(sec)
   local h = math.floor(sec / 3600)
   local m = math.floor((sec % 3600) / 60)
   return string.format("%dh %02dm", h, m)
 end
 
+-- Gather the final statistics and start the falling icons.
 function S:enter()
   t = 0
   for i = 1, N do
@@ -50,6 +52,7 @@ function S:enter()
   audio.play("fanfare")
 end
 
+-- A carries on to the next morning. The game does not end.
 function S:update(dt)
   t = t + dt
   for i = 1, N do
@@ -62,6 +65,7 @@ function S:update(dt)
   end
 end
 
+-- Draw the celebration and statistics.
 function S:draw()
   love.graphics.clear(P.bg[1], P.bg[2], P.bg[3], 1)
   for i = 1, N do atlas.draw(pk[i], math.floor(px[i]), math.floor(py[i])) end

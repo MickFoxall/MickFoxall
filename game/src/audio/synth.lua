@@ -11,12 +11,14 @@ local TWO_PI = 2 * pi
 local NOTE = { C = 0, ["C#"] = 1, Db = 1, D = 2, ["D#"] = 3, Eb = 3, E = 4, F = 5, ["F#"] = 6, Gb = 6,
   G = 7, ["G#"] = 8, Ab = 8, A = 9, ["A#"] = 10, Bb = 10, B = 11 }
 
+-- A note name such as "C#4" to its MIDI number (A4 is 69). Returns nil for rests.
 function synth.midi(tok)
   local name, oct = tok:match("^([A-G][#b]?)(%-?%d)$")
   if not name or not NOTE[name] then return nil end
   return (tonumber(oct) + 1) * 12 + NOTE[name]
 end
 
+-- MIDI note number to frequency in hertz.
 function synth.freq(m) return 440 * 2 ^ ((m - 69) / 12) end
 
 -- chord "Am", "F", "G7", "Em", "B", "Dm", "Bb", "C#m"
@@ -117,6 +119,7 @@ end
 local Job = {}
 Job.__index = Job
 
+-- Prepare a song for rendering. The sound is made later, by calling step().
 function synth.songJob(song)
   local events, total = buildEvents(song)
   local self = setmetatable({}, Job)
@@ -131,8 +134,11 @@ function synth.songJob(song)
   return self
 end
 
+-- How much is rendered, from 0 to 1.
 function Job:progress() return self.pos / self.total end
 
+-- Render the next n samples: add up every note sounding at that moment, each with its
+-- own wave shape and fade. Returns true when the song is finished.
 function Job:step(n)
   local data = self.data
   local events, active = self.events, self.active

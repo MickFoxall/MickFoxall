@@ -25,6 +25,8 @@ local TRAY_POS = {
 local DIRS = { "left", "up", "right" }
 local COLS = { P.teal, P.coral, P.lilac }
 
+-- Put the next payslip on the desk. From 5 points on, some are smudged and may have the
+-- wrong colour, so the player has to read the name.
 local function newSlip()
   local i = love.math.random(1, 3)
   g.slip = {
@@ -45,6 +47,7 @@ local function newSlip()
   end
 end
 
+-- Reset the game. params.client decides whose staff names are on the trays.
 function M.start(params)
   local c = clients[params.client] or clients.cobble
   g = {
@@ -58,8 +61,11 @@ function M.start(params)
   newSlip()
 end
 
+-- Payslips sorted so far (the host screen compares this with M.goal).
 function M.score() return g.score end
 
+-- One frame: float the pop-up texts, slide the payslip, then check for a direction
+-- press.
 function M.update(dt, timeLeft)
   g.t = g.t + dt
   local s = g.slip
@@ -103,6 +109,7 @@ function M.update(dt, timeLeft)
   end
 end
 
+-- Draw tray number i at the position for direction d.
 local function drawTray(i, d)
   local p = TRAY_POS[d]
   local x, y = p[1] - 34, p[2] - 18
@@ -115,6 +122,7 @@ local function drawTray(i, d)
   gfx.text(arrow, p[1], y + 22, "tiny", COLS[i], "center")
 end
 
+-- Draw the desk, trays, payslip and score. The host screen adds the timer bar.
 function M.draw(timeLeft)
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)
   -- desk

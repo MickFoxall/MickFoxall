@@ -4,7 +4,7 @@
 --   pay    1-5  weekly retainer (paid Fridays) and a multiplier on task fees
 --   demand 1-5  how many tasks, calls and dramas they bring (and workload)
 --   mood   0-100 how happy they are with you (low mood: they may walk)
--- Your bureau has a CAPACITY. Each client uses demand+1 workload. Going over
+-- Your bureau has a CAPACITY. Each client uses demand + size workload. Going over
 -- capacity costs rating and client mood every day, so to grow you sometimes
 -- have to say goodbye to someone, even a client you used to love.
 -- Every Monday clients can change: growth spurts, new finance bosses,
@@ -24,7 +24,7 @@ local mode = require("src.game.mode")
 
 local CB = {}
 
-CB.BASE_CAPACITY = 16
+CB.BASE_CAPACITY = 16     -- no longer used: capacity now comes from the team (business.lua)
 CB.RETAINER = 30          -- £ per pay level per week
 CB.ENQUIRY_DAYS = 5
 
@@ -47,11 +47,14 @@ for _, p in ipairs(prospects) do
   end
 end
 
+-- Keep v between a and b.
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 
 ------------------------------------------------------------------------
 -- setup / save
 ------------------------------------------------------------------------
+-- Create or repair the client data in the save. Called for new games, on load and every
+-- morning, so older saves pick up new fields.
 function CB.init(G)
   G.book = G.book or {}
   for id, s in pairs(TOWN_START) do
@@ -73,8 +76,10 @@ function CB.init(G)
   end
 end
 
+-- The book row for a client id, or nil.
 function CB.entry(G, id) return G.book and G.book[id] end
 
+-- Is this client currently on your books?
 function CB.isActive(G, id)
   local e = G.book and G.book[id]
   return e ~= nil and e.status == "active"
@@ -92,12 +97,14 @@ local function sortIds(ids)
   return ids
 end
 
+-- Ids of your current clients.
 function CB.active(G)
   local ids = {}
   for id, e in pairs(G.book or {}) do if e.status == "active" then ids[#ids + 1] = id end end
   return sortIds(ids)
 end
 
+-- Ids of businesses waiting for your bid.
 function CB.enquiries(G)
   local ids = {}
   for id, e in pairs(G.book or {}) do if e.status == "enquiry" then ids[#ids + 1] = id end end
@@ -119,35 +126,44 @@ function CB.trait(e)
   return "Steady", "teal", "Solid, fair and reliable." end
 
 local HINTS = { "Seems easy-going", "Seems low fuss", "Seems normal", "Seems needy", "Seems full-on" }
+-- A vague impression of an enquiry's demand, shown before they sign.
 function CB.hint(e)
   return HINTS[clamp(e.impression or 3, 1, 5)] .. "?"
 end
 
+-- Workload one client uses: demand plus size.
 function CB.workload(e) return e.demand + (e.size or 1) end
+-- Retainer this client pays each Friday.
 function CB.weeklyFee(e) return e.pay * CB.RETAINER * (e.size or 1) end
 CB.SIZES = { "Small", "Medium", "Large", "Enterprise" }
 
+-- Total workload of all active clients.
 function CB.load(G)
   local n = 0
   for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + CB.workload(e) end end
   return n
 end
 
+-- Total workload the team can carry.
 function CB.capacity(G) return B.totalCap(G) end
 
 -- workload above each person's own capacity
 function CB.over(G) return B.overload(G) end
 
+-- A typical fee for one job for this client, to the nearest £5. Used for work done by
+-- staff.
 function CB.typicalFee(G, id)
   return math.floor(55 * CB.feeMult(G, id) / 5 + 0.5) * 5
 end
 
+-- Fee multiplier: better payers and bigger clients pay more per task.
 function CB.feeMult(G, id)
   local e = G.book and G.book[id]
   if not e then return 1 end
   return (0.6 + 0.2 * e.pay) * (1 + 0.35 * ((e.size or 1) - 1))
 end
 
+-- Weekly retainers added up over all active clients.
 function CB.retainer(G)
   local n = 0
   for _, e in pairs(G.book or {}) do if e.status == "active" then n = n + CB.weeklyFee(e) end end
@@ -191,17 +207,22 @@ function CB.taskCount(G)
   return n
 end
 
+-- Change a client's mood by n, keeping it between 0 and 100.
 local function addMood(G, id, n)
   local e = G.book and G.book[id]
   if e then e.mood = clamp(e.mood + n, 0, 100) end
 end
 
+-- A task was finished: the client is happier.
 function CB.onTaskDone(G, id) addMood(G, id, 6) end
+-- A deadline was missed: demanding clients mind more.
 function CB.onTaskMissed(G, id)
   local e = G.book and G.book[id]
   if e then addMood(G, id, -(10 + e.demand * 2)) end
 end
+-- A call was answered, well (good = true) or badly.
 function CB.onCall(G, id, good) addMood(G, id, good and 3 or -4) end
+-- A call was ignored: demanding clients mind more.
 function CB.onCallMissed(G, id)
   local e = G.book and G.book[id]
   if e then addMood(G, id, -(2 + e.demand)) end
@@ -210,6 +231,7 @@ end
 ------------------------------------------------------------------------
 -- news
 ------------------------------------------------------------------------
+-- Add a line to the CLIENT NEWS panel on the morning screen. col is a palette name.
 local function news(G, text, col)
   G.news = G.news or {}
   G.news[#G.news + 1] = { text = text, col = col or "text" }
@@ -259,10 +281,12 @@ local GEN = {
   },
 }
 
+-- Make a generated business available to every screen that looks up clients[id].
 local function registerGen(id, def)
   if not clients[id] then clients[id] = def end
 end
 
+-- Register all the generated businesses held in this save (after loading).
 function CB.registerGenerated(G)
   for id, def in pairs(G.genClients or {}) do registerGen(id, def) end
 end
@@ -278,6 +302,8 @@ function CB.maxSize(G)
   return m
 end
 
+-- Invent a new business, sized to what the bureau can attract, and store it in the
+-- save.
 local function generateProspect(G)
   local r = love.math.random
   G.genClients = G.genClients or {}
@@ -308,6 +334,9 @@ local function generateProspect(G)
   return { id = id, pay = pay, demand = demand, size = size }
 end
 
+-- Create one new enquiry, from either the hand-written prospects or a generated
+-- business. Does nothing if the maximum number is already open. reason is optional text
+-- for the news line.
 function CB.newEnquiry(G, reason)
   -- don't flood the inbox: a few open enquiries at a time
   if #CB.enquiries(G) >= mode.get(G).maxEnquiries then return nil end
@@ -351,6 +380,7 @@ function CB.newEnquiry(G, reason)
   return pick.id
 end
 
+-- Turn an enquiry into a client and give it to whoever has the most room.
 function CB.accept(G, id)
   local e = G.book[id]
   if not e or e.status ~= "enquiry" then return false end
@@ -390,11 +420,13 @@ function CB.bidChance(G, id, i)
   return clamp(bid.base + CB.standing(G) - want * bid.pull, 0.05, 0.97)
 end
 
+-- The pay level this client would have if bid i won.
 function CB.bidPay(G, id, i)
   local e = G.book[id]
   return clamp(e.pay + CB.BIDS[i].adj, 1, 5)
 end
 
+-- A made-up rival to name when you lose a bid.
 local function rivalName()
   local a = F.fakeFirst or { "Ledger" }
   local b = F.fakeSecond or { "Payroll" }
@@ -415,6 +447,7 @@ function CB.bid(G, id, i)
   return false, string.format("%s went with %s instead. Next time!", c.short, rivalName())
 end
 
+-- Turn an enquiry down. The business may come back later.
 function CB.decline(G, id)
   local e = G.book[id]
   if not e then return end
@@ -479,6 +512,8 @@ local TIPS = {
   [16] = "Tip: save up to move to the Mill Floor Office: more desks and more prestige.",
 }
 
+-- Morning routine: tips, expired enquiries, word-of-mouth leads and, on Mondays, the
+-- weekly update.
 function CB.startDay(G, info)
   G.news = {}
   if TIPS[G.day] then news(G, TIPS[G.day], "teal") end
@@ -489,8 +524,8 @@ function CB.startDay(G, info)
       news(G, clients[id].short .. " went with another bureau (enquiry expired).", "muted")
     end
   end
-  -- word of mouth turns into real enquiries
-  -- every three referrals (perfect days) turn into a real enquiry
+  -- word of mouth: every few referrals (perfect days) turn into a real enquiry.
+  -- How many is set by the game length: 1 quick, 2 medium, 3 long
   local per = mode.get(G).leadsPer
   if (G.leads or 0) - (G.leadsUsed or 0) >= per then
     G.leadsUsed = (G.leadsUsed or 0) + per
@@ -530,6 +565,8 @@ local function pruneGenerated(G)
   end
 end
 
+-- The Monday batch job: client changes and departures, then staff promotions, new
+-- applicants and reviews, then new enquiries.
 function CB.weekly(G)
   pruneGenerated(G)
   for _, id in ipairs(CB.active(G)) do

@@ -21,6 +21,7 @@ local TABS = { "Your bureau", "Local bureaus", "Clients" }
 local bureaus = {}      -- { name, area, stars, you }
 local clientRows = {}   -- ids
 
+-- List the made-up bureaus within 40 places of you, best rated first.
 local function buildBureaus()
   bureaus = {}
   local list, you = league.table(G)
@@ -40,12 +41,14 @@ local function buildBureaus()
   end)
 end
 
+-- List enquiries first, then your clients.
 local function buildClients()
   clientRows = {}
   for _, id in ipairs(CB.enquiries(G)) do clientRows[#clientRows + 1] = id end
   for _, id in ipairs(CB.active(G)) do clientRows[#clientRows + 1] = id end
 end
 
+-- Open the screen for game state g.
 function V.open(g)
   G = g
   tab, top = 1, 1
@@ -53,6 +56,7 @@ function V.open(g)
   buildClients()
 end
 
+-- Where to start scrolling: the bureaus tab opens near your own row.
 local function topForTab(t)
   if t == 2 then
     for i, b in ipairs(bureaus) do
@@ -62,12 +66,14 @@ local function topForTab(t)
   return 1
 end
 
+-- Number of rows on the current tab.
 local function rowCount()
   if tab == 1 then return #(G.reviews or {}) elseif tab == 2 then return #bureaus end
   return #clientRows
 end
 local PER = { 6, 13, 6 }
 
+-- One frame. Returns true when the screen should close.
 function V.update(dt)
   if input.pressed.r then tab = tab % 3 + 1; top = topForTab(tab); audio.play("move") end
   if input.pressed.l then tab = (tab + 1) % 3 + 1; top = topForTab(tab); audio.play("move") end
@@ -78,6 +84,7 @@ function V.update(dt)
   return false
 end
 
+-- Draw the tabs and the rows of the chosen one.
 function V.draw()
   if not G then return end
   local lg = love.graphics

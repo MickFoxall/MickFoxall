@@ -42,6 +42,7 @@ local CLIENT_TEXT = {
 ------------------------------------------------------------------------
 -- your bureau
 ------------------------------------------------------------------------
+-- Give a new game four starter reviews.
 function R.init(G)
   if G.reviews then return end
   G.reviews = {
@@ -52,6 +53,8 @@ function R.init(G)
   }
 end
 
+-- Add a review to the top of the list. Text is picked at random for the star level if
+-- none is given.
 function R.add(G, stars, who, text)
   stars = util.clamp(math.floor(stars + 0.5), 1, 5)
   text = text or util.pick(BUREAU_TEXT[stars])
@@ -70,8 +73,11 @@ function R.rating(G)
   return sum / n
 end
 
+-- Number of reviews shown on screen: the four starters plus all those since.
 function R.count(G) return 4 + (G.reviewTotal or 0) end
 
+-- Stars a client would give: 20 points of mood per star, and sometimes one extra for a
+-- prestigious office.
 local function starsFromMood(mood, prestige)
   local s = 1
   if mood >= 80 then s = 5 elseif mood >= 60 then s = 4 elseif mood >= 40 then s = 3 elseif mood >= 20 then s = 2 end
@@ -114,6 +120,7 @@ end
 ------------------------------------------------------------------------
 -- made-up bureaus: a stable star rating from the name
 ------------------------------------------------------------------------
+-- A fixed star rating for a made-up bureau, worked out from its name.
 function R.bureauStars(name)
   local h = 0
   for i = 1, #name do h = (h * 33 + name:byte(i)) % 100003 end

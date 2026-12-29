@@ -29,14 +29,17 @@ local CHANNEL = {
   app = { label = "APP QUERY", col = P.coral },
 }
 
+-- Is a dialogue box on screen?
 function dialog.isOpen() return pages ~= nil end
 
+-- Restart the typewriter for the current page.
 local function startPage()
   local pg = pages[idx]
   shown, visibleN, sel = 0, -1, 1
   textLen = util.ulen(pg.text or "")
 end
 
+-- Show a list of pages. done (optional) runs after the last one is closed.
 function dialog.open(list, done)
   if not list or #list == 0 then
     if done then done() end
@@ -53,6 +56,7 @@ function dialog.insert(list)
   for i = #list, 1, -1 do table.insert(pages, idx + 1, list[i]) end
 end
 
+-- Go to the next page, or close and call done.
 local function advance()
   idx = idx + 1
   if idx > #pages then
@@ -64,6 +68,8 @@ local function advance()
   end
 end
 
+-- One frame: type out the text, then wait for A or a choice. The first press shows the
+-- whole text at once.
 function dialog.update(dt)
   if not pages then return end
   t = t + dt
@@ -92,6 +98,7 @@ function dialog.update(dt)
   end
 end
 
+-- Draw the box, portrait, name, text and choices.
 function dialog.draw()
   if not pages then return end
   local pg = pages[idx]

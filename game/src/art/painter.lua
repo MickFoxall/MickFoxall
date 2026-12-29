@@ -27,6 +27,7 @@ local function col(c)
 end
 painter.col = col
 
+-- Create a painter for an image. The seed fixes its random speckles.
 function painter.new(imageData, seed)
   local self = setmetatable({}, painter)
   self.id = imageData
@@ -37,11 +38,14 @@ function painter.new(imageData, seed)
   return self
 end
 
+-- Work within one region: 0,0 becomes its top left corner and nothing is painted
+-- outside it.
 function painter:setOrigin(x, y, w, h)
   self.ox, self.oy = x, y
   self.cw, self.ch = w or self.w, h or self.h
 end
 
+-- Paint one pixel.
 function painter:px(x, y, c, a)
   x, y = floor(x), floor(y)
   if x < 0 or y < 0 or x >= self.cw or y >= self.ch then return end
@@ -51,21 +55,26 @@ function painter:px(x, y, c, a)
   self.id:setPixel(ax, ay, cc[1], cc[2], cc[3], a or cc[4] or 1)
 end
 
+-- Read one pixel (transparent if outside the region).
 function painter:get(x, y)
   x, y = floor(x), floor(y)
   if x < 0 or y < 0 or x >= self.cw or y >= self.ch then return 0, 0, 0, 0 end
   return self.id:getPixel(x + self.ox, y + self.oy)
 end
 
+-- Filled rectangle.
 function painter:rect(x, y, w, h, c, a)
   for yy = y, y + h - 1 do
     for xx = x, x + w - 1 do self:px(xx, yy, c, a) end
   end
 end
 
+-- Horizontal line.
 function painter:hline(x1, x2, y, c) for x = x1, x2 do self:px(x, y, c) end end
+-- Vertical line.
 function painter:vline(x, y1, y2, c) for y = y1, y2 do self:px(x, y, c) end end
 
+-- Filled ellipse around cx, cy.
 function painter:ellipse(cx, cy, rx, ry, c, a)
   for y = floor(cy - ry), floor(cy + ry + 1) do
     for x = floor(cx - rx), floor(cx + rx + 1) do

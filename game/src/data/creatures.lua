@@ -1,5 +1,8 @@
 -- Query creatures for "query battles". Each turn the creature asks a query
 -- of a certain type; the right response is super effective.
+--   C.moves      Bella's four responses. "beats" is the query type each one answers
+--   C.<name>     a creature: sprite (atlas.lua), hp (its patience), intro and outro
+--                lines, and the list of queries it can ask
 
 local C = {}
 

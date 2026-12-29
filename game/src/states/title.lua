@@ -24,6 +24,7 @@ local N = 70
 local px, py, pvx, pvy, pc, ps = {}, {}, {}, {}, {}, {}
 local COLS = { P.magenta, P.coral, P.lilac, P.pink, P.violet }
 
+-- Give speck of powder number i a new position, speed, colour and size.
 local function resetParticle(i, anywhere)
   px[i] = love.math.random() * 320
   py[i] = anywhere and love.math.random() * 240 or 245
@@ -36,6 +37,7 @@ end
 local mode = require("src.game.mode")
 local buildMenu
 
+-- Delete the old save and start a new game of the chosen length.
 local function startNew(modeKey)
   save.delete()
   game.new(modeKey)
@@ -45,6 +47,7 @@ end
 
 -- choose the game length
 local choosingMode = false
+-- Show the Quick / Medium / Long menu.
 local function modeMenu()
   confirming = true
   choosingMode = true
@@ -59,6 +62,7 @@ local function modeMenu()
   menu.sel = 2
 end
 
+-- Load the save and go to town, or to the morning screen if the day had not started.
 local function continueGame()
   local G = save.read()
   if not G then
@@ -71,6 +75,7 @@ local function continueGame()
 end
 
 
+-- Ask before replacing an existing save. Starts on "No".
 local function confirmMenu()
   confirming = true
   menu = Menu.new({
@@ -80,6 +85,7 @@ local function confirmMenu()
   menu.sel = 2
 end
 
+-- Show the main title menu. "Continue" only appears if there is a save.
 buildMenu = function()
   local has = save.exists()
   local items = {}
@@ -101,6 +107,7 @@ buildMenu = function()
   menu = Menu.new(items, { x = 105, y = 162, w = 110, rowH = 12 })
 end
 
+-- Reset the screen and start the title music.
 function S:enter()
   t = 0
   confirming = false
@@ -110,6 +117,7 @@ function S:enter()
   audio.playMusic("title")
 end
 
+-- Drift the powder upwards and run the menu.
 function S:update(dt)
   t = t + dt
   for i = 1, N do
@@ -120,6 +128,7 @@ function S:update(dt)
   menu:update(dt)
 end
 
+-- Draw the powder, logo, tagline and menu.
 function S:draw()
   local lg = love.graphics
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)

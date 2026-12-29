@@ -39,6 +39,8 @@ gfx.STYLES = STYLES
 local fontCache = {}   -- "file:px" -> Font
 local fonts = {}       -- style -> Font
 
+-- Load a font at a pixel size, or reuse it from the cache. Falls back to LÖVE's
+-- built-in font if the file cannot be read.
 local function getFont(file, px)
   px = math.max(6, floor(px + 0.5))
   local key = file .. ":" .. px
@@ -55,6 +57,8 @@ local function getFont(file, px)
   return f
 end
 
+-- The Font object for a style name such as "body" or "title", at the current screen
+-- scale.
 function gfx.font(style)
   return fonts[style] or fonts.body
 end
@@ -67,6 +71,8 @@ end
 
 gfx.sideReserve = 0 -- pixels kept free on each side (touch controls)
 
+-- Work out how much to enlarge the 320x240 picture for a window of w x h, and where to
+-- centre it. Whole-number scales keep the pixels square. Then load the fonts to match.
 function gfx.resize(w, h)
   gfx.sw, gfx.sh = w, h
   local availW = w - 2 * gfx.sideReserve
@@ -86,6 +92,7 @@ function gfx.resize(w, h)
   end
 end
 
+-- One-off setup: "nearest" filtering (crisp pixels, no blur) and the 320x240 canvas.
 function gfx.init()
   lg.setDefaultFilter("nearest", "nearest")
   lg.setLineStyle("rough")
@@ -134,14 +141,18 @@ function gfx.glowText(str, x, y, style, color, glowColor, align, w, alpha)
   queue[qn].glow = glowColor
 end
 
+-- Width of a string in game pixels.
 function gfx.textWidth(style, str)
   return gfx.font(style):getWidth(str) / gfx.scale
 end
 
+-- Height of one line in game pixels.
 function gfx.lineHeight(style)
   return gfx.font(style):getHeight() / gfx.scale
 end
 
+-- Draw one queued text entry once, in the given colour (flushText calls it several
+-- times for effects).
 local function printOne(e, font, sx, sy, r, g, b, a)
   lg.setColor(r, g, b, a)
   if e.w then
@@ -151,6 +162,8 @@ local function printOne(e, font, sx, sy, r, g, b, a)
   end
 end
 
+-- Draw all the queued text at full screen resolution, then empty the queue. Shadow,
+-- outline and glow effects are extra copies drawn slightly offset behind the main text.
 function gfx.flushText()
   local s = gfx.scale
   for i = 1, qn do
@@ -200,6 +213,7 @@ function gfx.flushText()
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Throw away queued text without drawing it (used after a draw error).
 function gfx.clearText()
   qn = 0
 end
@@ -212,6 +226,7 @@ end
 -- drawing dialogs/menus over a scene so the scene's text stays underneath.
 local layered = false
 
+-- Start a frame: point all drawing at the 320x240 canvas and clear it.
 function gfx.beginFrame()
   layered = false
   lg.setCanvas(gfx.canvas)
@@ -221,6 +236,7 @@ function gfx.beginFrame()
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Copy a finished canvas to the real screen, scaled and centred.
 local function blit(c, premultiplied)
   lg.setCanvas()
   lg.origin()
@@ -230,6 +246,7 @@ local function blit(c, premultiplied)
   lg.setBlendMode("alpha")
 end
 
+-- Finish the current layer and start another above it (explained in the note above).
 function gfx.layer()
   if not gfx.canvas2 then
     gfx.canvas2 = lg.newCanvas(gfx.W, gfx.H)
@@ -252,6 +269,7 @@ function gfx.layer()
   lg.setColor(1, 1, 1, 1)
 end
 
+-- End of the frame: put the last canvas on the real screen.
 function gfx.endCanvas()
   if layered then
     blit(gfx.canvas2, true)

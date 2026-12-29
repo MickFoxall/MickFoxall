@@ -81,6 +81,7 @@ function touch.layout()
   end
 end
 
+-- Collect where the screen is being touched now (plus the mouse, in F2 test mode).
 local function gatherPoints()
   npts = 0
   local ok, list = pcall(love.touch.getTouches)
@@ -99,6 +100,8 @@ local function gatherPoints()
   end
 end
 
+-- One frame: decide whether to show the buttons, then work out which ones are covered
+-- by a finger.
 function touch.update(dt)
   local mode = save.settings.showTouch or "auto"
   -- hide the buttons only once a real controller has actually been used,
@@ -147,10 +150,12 @@ function touch.update(dt)
   end
 end
 
+-- Is this on-screen button being pressed?
 function touch.isDown(b)
   return downs[b] == true
 end
 
+-- Draw one round button.
 local function ring(x, y, r, pressed, label, col, style)
   local lg = love.graphics
   local a = pressed and 0.75 or 0.38
@@ -173,6 +178,7 @@ local CORAL = { 0.84, 0.25, 0.35 }
 local LILAC = { 0.89, 0.55, 0.94 }
 local VIOLET = { 0.56, 0.49, 0.91 }
 
+-- Draw the D-pad and buttons, brighter while pressed.
 function touch.draw()
   if not touch.visible or not L.btn then return end
   local lg = love.graphics

@@ -7,6 +7,14 @@ local save = require("src.core.save")
 
 local audio = {}
 
+-- How the songs are written:
+--   bpm      speed in beats per minute
+--   chords   one per bar; the bass and arpeggio follow them
+--   melody   8 notes per bar, bars split by "|". "A4" plays a note, "." holds it
+--            for longer and "-" is a rest
+--   bass     R root note, R5 fifth, O octave above, "." rest
+--   drums    16 steps per bar: k kick, s snare, h hi-hat, "." nothing
+-- synth.lua turns this into sound. Each song plays through twice, then loops.
 -- Original compositions --------------------------------------------------
 local SONGS = {
   title = { -- "Neon Stampede"
@@ -66,6 +74,8 @@ local rainSrc = nil
 local current, currentName = nil, nil
 local fadeVol = 1
 
+-- The music and sound work for the loading screen, in the format described in
+-- loading.lua.
 function audio.jobs()
   local list = {}
   for _, name in ipairs({ "title", "town", "battle" }) do
@@ -106,11 +116,13 @@ function audio.jobs()
   return list
 end
 
+-- Apply the mute setting.
 function audio.applyVolume()
   local s = save.settings
   love.audio.setVolume(s.mute and 0 or 1)
 end
 
+-- Start a song by name and fade it in. Does nothing if it is already playing.
 function audio.playMusic(name)
   if currentName == name and current and current:isPlaying() then return end
   if current then current:stop() end
@@ -122,11 +134,14 @@ function audio.playMusic(name)
   end
 end
 
+-- Stop the music.
 function audio.stopMusic()
   if current then current:stop() end
   current, currentName = nil, nil
 end
 
+-- Play a sound effect. Three copies of each take turns, so quick repeats can overlap.
+-- pitch (optional) is 1 for normal, higher for squeakier.
 function audio.play(name, pitch)
   local pool = sfx[name]
   if not pool then return end
@@ -139,6 +154,7 @@ function audio.play(name, pitch)
   src:play()
 end
 
+-- Set the rain sound's loudness, from 0 (off) to 1.
 function audio.setRain(level)
   if not rainSrc then return end
   if level > 0 then
@@ -149,6 +165,7 @@ function audio.setRain(level)
   end
 end
 
+-- Fade in the current song.
 function audio.update(dt)
   if current then
     if fadeVol < 1 then
@@ -158,6 +175,7 @@ function audio.update(dt)
   end
 end
 
+-- Switch all sound on or off, and remember it.
 function audio.toggleMute()
   save.settings.mute = not save.settings.mute
   audio.applyVolume()

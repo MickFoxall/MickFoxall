@@ -14,6 +14,8 @@ local label = ""
 local t = 0
 local failed = {}
 
+-- Everything to prepare, in order. A step is either { once = fn }, run in one go, or {
+-- start = fn, finish = fn }, a long job done in slices.
 local function stepList()
   local list = {
     { label = "Painting the town", once = function() require("src.art.atlas").build() end },
@@ -27,12 +29,15 @@ local function stepList()
   return list
 end
 
+-- Start from the first step.
 function S:enter()
   steps = stepList()
   stepI, job, t = 1, nil, 0
   label = steps[1].label
 end
 
+-- Do some loading work for about "budget" seconds, so the screen keeps moving. A failed
+-- step is logged and skipped, so the game can still start.
 local function runStep(budget)
   local s = steps[stepI]
   if not s then return true end
@@ -81,6 +86,7 @@ local function runStep(budget)
   return false
 end
 
+-- One slice of work per frame, then on to the title screen.
 function S:update(dt)
   t = t + dt
   if stepI > #steps then
@@ -90,6 +96,7 @@ function S:update(dt)
   runStep(0.012)
 end
 
+-- How far along we are, from 0 to 1.
 function S:progress()
   local n = #steps
   local done = stepI - 1
@@ -98,6 +105,7 @@ function S:progress()
   return math.min(1, (done + frac) / n)
 end
 
+-- Draw the progress bar and drifting dots.
 function S:draw()
   local lg = love.graphics
   lg.clear(P.bg[1], P.bg[2], P.bg[3], 1)

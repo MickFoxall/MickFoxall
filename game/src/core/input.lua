@@ -71,6 +71,8 @@ local jinfo = setmetatable({}, { __mode = "k" })
 local CENTRE = 0.25
 local IGNORE_NAMES = { "accelerometer", "sensor", "gyro", "touchpad", "stylus", "pen" }
 
+-- The safety record for a controller, created the first time it is seen. Devices with
+-- names like "accelerometer" are ignored.
 local function infoFor(j)
   local r = jinfo[j]
   if not r then
@@ -94,6 +96,7 @@ local function safeAxis(r, key, v)
   return 0
 end
 
+-- Rebuild the list of controllers worth listening to.
 function input.refreshJoysticks()
   input.joysticks = {}
   local ok, list = pcall(love.joystick.getJoysticks)
@@ -123,6 +126,7 @@ function input.markUsed(j)
   if j then infoFor(j).used = true end
 end
 
+-- One-line summary of every controller, for the log and debug overlay.
 function input.describeJoysticks()
   local parts = {}
   local ok, list = pcall(love.joystick.getJoysticks)
@@ -144,11 +148,14 @@ function input.describeJoysticks()
   return table.concat(parts, "; ")
 end
 
+-- Is any keyboard key for button b held down?
 local function keyDown(b)
   local list = KEYS[b]
   return list and love.keyboard.isDown(unpack(list)) or false
 end
 
+-- Is button b held on any controller? The D-pad, left stick and raw joystick hats and
+-- axes all count as directions.
 local function padDown(b)
   local map = input.swapAB and PAD_SWAPPED or PAD
   for i = 1, #input.joysticks do
@@ -201,6 +208,9 @@ local function padDown(b)
   return false
 end
 
+-- Once per frame: combine keyboard, controller, touch and test-script input into the
+-- tables the game reads: down (held now), pressed (went down this frame), released, and
+-- rep (pressed plus auto-repeat, for menus).
 function input.update(dt)
   for i = 1, #input.BUTTONS do
     local b = input.BUTTONS[i]

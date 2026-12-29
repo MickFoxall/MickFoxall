@@ -9,6 +9,7 @@ local audio = require("src.audio.audio")
 local Menu = {}
 Menu.__index = Menu
 
+-- Create a menu. opts: x, y, w, rowH, panel, onCancel (B button), align and style.
 function Menu.new(items, opts)
   opts = opts or {}
   local self = setmetatable({}, Menu)
@@ -25,6 +26,7 @@ function Menu.new(items, opts)
   return self
 end
 
+-- Move on from items that cannot be selected.
 function Menu:skipDisabled(dir)
   local n = #self.items
   for _ = 1, n do
@@ -34,6 +36,7 @@ function Menu:skipDisabled(dir)
   end
 end
 
+-- One frame: up and down move, A chooses, B cancels.
 function Menu:update(dt)
   self.t = self.t + dt
   local n = #self.items
@@ -60,12 +63,15 @@ function Menu:update(dt)
   end
 end
 
+-- Height of the menu in game pixels.
 function Menu:height()
   local h = 0
   for _, it in ipairs(self.items) do if not it.hidden then h = h + self.rowH end end
   return h + 6
 end
 
+-- Draw the items. A value function is called each frame, so "Sound: On" is always
+-- current.
 function Menu:draw()
   local x, y, w = self.x, self.y, self.w
   local h = self:height()

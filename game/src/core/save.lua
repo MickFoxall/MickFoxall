@@ -20,6 +20,7 @@ save.settings = {
   showTouch = "auto", -- "auto" | "on" | "off"
 }
 
+-- Read a file and turn it back into a Lua table. Returns nil and a reason if it cannot.
 local function readTable(name)
   local info = love.filesystem.getInfo(name)
   if not info then return nil, "missing" end
@@ -28,6 +29,7 @@ local function readTable(name)
   return util.deserialize(data)
 end
 
+-- Write a Lua table to a file as text. Returns true, or false and a reason.
 local function writeTable(name, t)
   local ok, data = pcall(util.serialize, t)
   if not ok then return false, data end
@@ -36,6 +38,8 @@ local function writeTable(name, t)
   return true
 end
 
+-- Load the preferences. Only known settings of the right type are accepted, so a
+-- damaged file cannot break the game.
 function save.loadSettings()
   local t = readTable(SETTINGS)
   if type(t) == "table" then
@@ -48,16 +52,19 @@ function save.loadSettings()
   return save.settings
 end
 
+-- Save the preferences.
 function save.writeSettings()
   local ok, err = writeTable(SETTINGS, save.settings)
   if not ok then log.error("settings save failed: " .. tostring(err)) end
   return ok
 end
 
+-- Is there a game to continue?
 function save.exists()
   return love.filesystem.getInfo(SAVE) ~= nil or love.filesystem.getInfo(BACKUP) ~= nil
 end
 
+-- Save the whole game state G. The previous save is copied to save.bak first.
 function save.write(G)
   if type(G) ~= "table" then return false end
   G.saveVersion = SAVE_VERSION
@@ -73,6 +80,8 @@ function save.write(G)
   return ok
 end
 
+-- Load the saved game, trying save.bak if save.dat is damaged. Returns nil if neither
+-- works.
 function save.read()
   local t, err = readTable(SAVE)
   if type(t) == "table" and t.saveVersion then return t end
@@ -86,6 +95,7 @@ function save.read()
   return nil
 end
 
+-- Remove the save and its backup (when starting a new game).
 function save.delete()
   pcall(love.filesystem.remove, SAVE)
   pcall(love.filesystem.remove, BACKUP)

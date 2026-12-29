@@ -20,6 +20,8 @@ local lg = love.graphics
 local cx, cy, shelfH = 0, 0, 0
 local p -- painter
 
+-- Reserve a w x h space in the texture, run fn to paint it, and remember it by name.
+-- Spaces are filled left to right in rows, like books on shelves.
 local function add(name, w, h, fn)
   if cx + w + 1 > SIZE then
     cx = 0
@@ -38,12 +40,14 @@ local function add(name, w, h, fn)
   if h > shelfH then shelfH = h end
 end
 
+-- Width and height of a piece of ASCII art.
 local function asciiSize(rows)
   local w = 0
   for i = 1, #rows do if #rows[i] > w then w = #rows[i] end end
   return w, #rows
 end
 
+-- Add a sprite from ASCII art. remap swaps letters for other colours.
 local function addAscii(name, rows, remap)
   local w, h = asciiSize(rows)
   add(name, w, h, function(pp) pp:ascii(0, 0, rows, false, remap) end)
@@ -52,6 +56,7 @@ end
 ------------------------------------------------------------------------
 -- Terrain tiles (16x16, opaque)
 ------------------------------------------------------------------------
+-- Grass with random flecks. The variant changes the pattern.
 local function grass(pp, variant)
   pp:rect(0, 0, 16, 16, "#2f5a4a")
   pp.rng = require("src.core.util").rng(101 + variant * 7)
@@ -63,6 +68,7 @@ local function grass(pp, variant)
   end
 end
 
+-- Paving slabs.
 local function pave(pp, variant)
   pp:rect(0, 0, 16, 16, "#4d4768")
   for i = 0, 15 do
@@ -79,6 +85,7 @@ local function pave(pp, variant)
   pp:speckle(0, 0, 16, 16, "#433e5e", 0.08)
 end
 
+-- Cobbled road.
 local function cobbles(pp, seed)
   pp:rect(0, 0, 16, 16, "#262238")
   local r = require("src.core.util").rng(seed)
@@ -94,6 +101,7 @@ local function cobbles(pp, seed)
   end
 end
 
+-- Canal water with neon reflections. There are two frames.
 local function water(pp, frame)
   pp:rect(0, 0, 16, 16, "#1f3a6a")
   for y = 1, 15, 4 do
@@ -105,6 +113,7 @@ local function water(pp, frame)
   pp:px((frame * 7 + 11) % 16, 12, "#e28bf0")
 end
 
+-- Brick wall in the given colours.
 local function brick(pp, base, dark, light, mortar)
   pp:rect(0, 0, 16, 16, mortar)
   local r = require("src.core.util").rng(77)
@@ -119,9 +128,12 @@ local function brick(pp, base, dark, light, mortar)
   end
 end
 
+-- Brick for shops and houses.
 local function redBrick(pp) brick(pp, "#8a3b3b", "#7a3236", "#a85049", "#4a2a3a") end
+-- Darker brick for the mills.
 local function millBrick(pp) brick(pp, "#6e2c30", "#5e2630", "#86403e", "#3a2033") end
 
+-- A wall tile with a window, lit or dark, in the shop or mill style.
 local function window(pp, lit, millStyle)
   if millStyle then millBrick(pp) else redBrick(pp) end
   local x0, y0, w, h = 4, 2, 8, 11
@@ -143,6 +155,7 @@ local function window(pp, lit, millStyle)
   pp:hline(x0 - 1, x0 + w, y0 + h + 1, "#bfb6d6")
 end
 
+-- A wall tile with a door. neon is the colour of the strip above it.
 local function door(pp, neon)
   redBrick(pp)
   pp:rect(3, 2, 10, 14, "#1a1730")
@@ -154,6 +167,7 @@ local function door(pp, neon)
   pp:rect(2, 15, 12, 1, "#6a6488")
 end
 
+-- Roof tiles. part is "top", "eave" or nil.
 local function roof(pp, part)
   pp:rect(0, 0, 16, 16, "#2c2a44")
   for y = 2, 15, 4 do
@@ -170,6 +184,7 @@ local function roof(pp, part)
   end
 end
 
+-- Top edge of a mill.
 local function millTop(pp)
   millBrick(pp)
   pp:rect(0, 0, 16, 5, "#3a2033")
@@ -177,6 +192,7 @@ local function millTop(pp)
   pp:hline(0, 15, 5, "#1a0f1a")
 end
 
+-- A mill chimney (top = true for the very top piece).
 local function chimney(pp, top)
   millBrick(pp)
   pp:rect(0, 0, 16, 16, "#3a2033")
@@ -190,6 +206,7 @@ local function chimney(pp, top)
   end
 end
 
+-- The hedge around the town.
 local function hedge(pp)
   pp:rect(0, 0, 16, 16, "#2f5a4a")
   pp:rect(0, 3, 16, 13, "#1f4a3a")
@@ -200,6 +217,7 @@ local function hedge(pp)
   pp:hline(0, 15, 15, "#122a22")
 end
 
+-- Striped boards around the building site.
 local function hoarding(pp)
   pp:rect(0, 0, 16, 16, "#1b1640")
   for i = -16, 16, 6 do
@@ -213,10 +231,12 @@ end
 ------------------------------------------------------------------------
 -- Props (transparent background)
 ------------------------------------------------------------------------
+-- A soft shadow under an object.
 local function shadow(pp, cx, cy, rx, ry)
   pp:ellipse(cx, cy, rx, ry, { 0.04, 0.03, 0.1, 0.45 })
 end
 
+-- Bottom half of a tree.
 local function treeTrunk(pp)
   shadow(pp, 8, 14, 7, 2.2)
   pp:rect(6, 0, 4, 14, "#5a3a3a")
@@ -228,6 +248,7 @@ local function treeTrunk(pp)
   pp:ellipse(8, -1, 7, 4, "#3f8a66")
 end
 
+-- Top half of a tree.
 local function treeTop(pp)
   pp:ellipse(8, 9, 8, 7.5, "#2c6a50")
   pp:ellipse(7, 7, 6.5, 6, "#3f8a66")
@@ -238,6 +259,7 @@ local function treeTop(pp)
   pp:outline("#0f2a20")
 end
 
+-- Bottom half of a street lamp.
 local function lampBase(pp)
   shadow(pp, 8, 15, 4, 1.4)
   pp:rect(7, 0, 2, 15, "#1a1730")
@@ -245,6 +267,7 @@ local function lampBase(pp)
   pp:rect(6, 13, 4, 2, "#1a1730")
 end
 
+-- Top half of a street lamp.
 local function lampTop(pp)
   pp:rect(7, 6, 2, 10, "#1a1730")
   pp:rect(5, 3, 6, 4, "#1a1730")
@@ -253,6 +276,7 @@ local function lampTop(pp)
   pp:px(7, 1, "#1a1730"); pp:px(8, 1, "#1a1730")
 end
 
+-- A park bench.
 local function bench(pp)
   shadow(pp, 8, 13, 8, 2)
   pp:rect(1, 6, 14, 2, "#6b4a3a")
@@ -262,6 +286,7 @@ local function bench(pp)
   pp:rect(2, 4, 1, 3, "#1a1730"); pp:rect(13, 4, 1, 3, "#1a1730")
 end
 
+-- A red postbox.
 local function postbox(pp)
   shadow(pp, 8, 15, 5, 1.5)
   pp:rect(4, 3, 8, 12, "#d6405a")
@@ -273,6 +298,7 @@ local function postbox(pp)
   pp:outline("#0a0818")
 end
 
+-- A litter bin.
 local function bin(pp)
   shadow(pp, 8, 15, 4, 1.4)
   pp:rect(5, 6, 6, 9, "#3b3654")
@@ -281,6 +307,7 @@ local function bin(pp)
   pp:outline("#0a0818")
 end
 
+-- Dark backing board for a neon sign.
 local function signBoard(pp, w, h)
   pp:rect(0, 0, w, h, "#0a0818")
   pp:rect(1, 1, w - 2, h - 2, "#1b1640")
@@ -289,6 +316,7 @@ end
 ------------------------------------------------------------------------
 -- Characters
 ------------------------------------------------------------------------
+-- Copy a character's rows with the bottom two (the legs) replaced, for walking.
 local function withLegs(base, legs)
   local rows = {}
   for i = 1, #base do rows[i] = base[i] end
@@ -298,6 +326,8 @@ local function withLegs(base, legs)
   return rows
 end
 
+-- Add the nine pictures of a character: three directions, each with one standing and
+-- two walking poses.
 local function addCharacter(prefix, down, up, side, dA, dB, uA, uB, sA, sB, remap)
   addAscii(prefix .. "_down_0", down, remap)
   addAscii(prefix .. "_down_1", withLegs(down, dA), remap)
@@ -313,6 +343,8 @@ end
 ------------------------------------------------------------------------
 -- Build
 ------------------------------------------------------------------------
+-- Paint everything into one 512x512 texture. One texture is much faster to draw from
+-- than many small ones.
 function atlas.build()
   local id = love.image.newImageData(SIZE, SIZE)
   p = painter.new(id, 4242)
@@ -502,7 +534,9 @@ function atlas.draw(name, x, y, flip, sx, sy, r)
   end
 end
 
+-- The Quad (rectangle within the texture) for a sprite name.
 function atlas.q(name) return atlas.quads[name] end
+-- Width and height of a sprite.
 function atlas.size(name)
   local s = atlas.sizes[name]
   if s then return s[1], s[2] end

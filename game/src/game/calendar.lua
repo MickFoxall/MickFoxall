@@ -49,6 +49,7 @@ function cal.info(n)
   }
 end
 
+-- Short date such as "Mon 6 Apr".
 function cal.label(n)
   local i = cal.info(n)
   return string.format("%s %d %s", i.short, i.date, i.month)

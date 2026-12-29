@@ -20,6 +20,7 @@ E.player = player
 
 local BOX_W, BOX_H = 10, 6
 
+-- Put Bella on a tile, facing dir.
 function E.placePlayer(tx, ty, dir)
   player.x = tx * TS + 8
   player.y = ty * TS + 14
@@ -27,6 +28,8 @@ function E.placePlayer(tx, ty, dir)
   player.anim = 0
 end
 
+-- Could Bella stand here? Only a small box at her feet counts, so her head can overlap
+-- walls behind her.
 local function playerBoxFree(x, y)
   if not map.rectFree(x - BOX_W / 2, y - BOX_H, BOX_W, BOX_H) then return false end
   -- npcs are solid to the player (unless already overlapping, so we can't get stuck)
@@ -40,6 +43,8 @@ local function playerBoxFree(x, y)
   return true
 end
 
+-- Move Bella with the D-pad (hold B to run). Sideways and up/down are tested
+-- separately, so she slides along walls instead of sticking.
 function E.updatePlayer(dt)
   local dx, dy = input.axis()
   player.moving = false
@@ -79,6 +84,8 @@ function E.frontTile()
   return tx, ty
 end
 
+-- Sprite name for a pose, such as "bison_side_1". Walking cycles stand, step, stand,
+-- other step.
 local function frameName(prefix, dir, moving, anim)
   local d = (dir == "left" or dir == "right") and "side" or dir
   local f = 0
@@ -89,12 +96,15 @@ local function frameName(prefix, dir, moving, anim)
   return prefix .. "_" .. d .. "_" .. f
 end
 
+-- A soft shadow under a character's feet.
 local function drawShadow(x, y)
   lg.setColor(0.03, 0.02, 0.1, 0.35)
   lg.ellipse("fill", x, y - 1, 6, 2)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Draw a character standing at x, y (their feet). Facing left is the right-facing
+-- sprite mirrored.
 local function drawCharacter(prefix, x, y, dir, moving, anim)
   drawShadow(x, y)
   local name = frameName(prefix, dir, moving, anim)
@@ -107,6 +117,7 @@ end
 ------------------------------------------------------------------------
 E.npcs = {}
 
+-- Put every townsperson where their schedule says they should be at this time.
 function E.initNPCs(minute)
   E.npcs = {}
   for _, p in ipairs(people) do
@@ -123,6 +134,7 @@ function E.initNPCs(minute)
   end
 end
 
+-- The place a person should be at this minute: the last schedule entry already reached.
 function E.anchorFor(p, minute)
   local cur = p.schedule[1][2]
   for _, s in ipairs(p.schedule) do
@@ -131,14 +143,18 @@ function E.anchorFor(p, minute)
   return cur
 end
 
+-- The tile a townsperson is standing on.
 local function npcTile(n) return floor(n.x / TS), floor((n.y - 1) / TS) end
 
+-- Plan a walking route to a tile.
 local function setPath(n, tx, ty)
   local sx, sy = npcTile(n)
   local path = map.path(sx, sy, tx, ty)
   n.path, n.pathI = path, 1
 end
 
+-- One frame for the townspeople: face Bella when talking, walk to the next place on
+-- their schedule, or potter about near it.
 function E.updateNPCs(dt, minute)
   for i = 1, #E.npcs do
     local n = E.npcs[i]
@@ -223,6 +239,7 @@ E.tram = tram
 local TRAM_Y = 16 * TS
 local TRAM_SPEED = 72
 
+-- Run the tram. It appears every 8 to 18 seconds; onHit is called if it touches Bella.
 function E.updateTram(dt, camX, onHit)
   if not tram.running then
     tram.wait = tram.wait - dt
@@ -256,6 +273,7 @@ end
 ------------------------------------------------------------------------
 E.pickups = {}
 
+-- Put out the sunglasses that have not been collected yet.
 function E.initPickups(collected)
   E.pickups = {}
   for _, pk in ipairs(T.pickups) do
@@ -265,6 +283,7 @@ function E.initPickups(collected)
   end
 end
 
+-- Has Bella walked over any sunglasses? onPick is called for each pair.
 function E.checkPickups(onPick)
   for i = #E.pickups, 1, -1 do
     local pk = E.pickups[i]
@@ -279,8 +298,11 @@ end
 -- Drawing (y-sorted)
 ------------------------------------------------------------------------
 local drawList = {}
+-- Sort order: further up the screen first.
 local function byY(a, b) return a.y < b.y end
 
+-- Draw pickups, people and the tram. Characters are drawn from top to bottom, so nearer
+-- ones overlap those behind.
 function E.draw(time, camX, camY)
   local n = 0
   -- pickups (always below characters)

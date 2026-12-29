@@ -23,9 +23,12 @@ local msg, msgT, msgCol = nil, 0, P.text
 local LIST_X, LIST_Y, ROW_H, VISIBLE = 18, 70, 11, 11
 local top = 1
 
+-- Show a message at the bottom for 4 seconds.
 local function setMsg(t, c) msg, msgT, msgCol = t, 4, c or P.text end
+-- Close the decision menu.
 local function closeMenu() menu = nil end
 
+-- Remake the list of rows: office, team, then applicants.
 local function rebuild()
   rows = {}
   rows[#rows + 1] = { kind = "head", label = "OFFICE" }
@@ -43,6 +46,7 @@ local function rebuild()
   end
 end
 
+-- Move the selection up (-1) or down (1), skipping headings.
 local function move(dir)
   local i = sel
   for _ = 1, #rows do
@@ -59,6 +63,7 @@ local function move(dir)
   end
 end
 
+-- Open the decisions for the selected row.
 local function openMenu()
   local r = rows[sel]
   if not r then return end
@@ -111,12 +116,14 @@ local function openMenu()
   end
 end
 
+-- Open the screen for game state g.
 function V.open(g)
   G = g
   sel, menu, msg, top = 1, nil, nil, 1
   rebuild()
 end
 
+-- One frame. Returns true when the screen should close.
 function V.update(dt)
   if msgT > 0 then msgT = msgT - dt end
   if menu then menu:update(dt); return false end
@@ -127,8 +134,10 @@ function V.update(dt)
   return false
 end
 
+-- Colour for a skill level.
 local function skillCol(k) return k == 3 and P.gold or (k == 2 and P.lilac or P.teal) end
 
+-- Draw the money summary, the list on the left and details on the right.
 function V.draw()
   if not G then return end
   local lg = love.graphics

@@ -61,6 +61,8 @@ local PERKS = {
 ------------------------------------------------------------------------
 -- setup
 ------------------------------------------------------------------------
+-- Add any missing team and office fields to the save, and return clients of departed
+-- staff to Bella. Safe to call repeatedly.
 function B.init(G)
   G.office = G.office or 1
   G.staff = G.staff or {}
@@ -80,6 +82,7 @@ end
 
 -- office prices and rents scaled for the game length (cached per mode)
 local scaled = {}
+-- The office list for this game's length, with costs rounded to £500 and rents to £10.
 function B.offices(G)
   local k = mode.key(G)
   local list = scaled[k]
@@ -98,31 +101,39 @@ function B.offices(G)
   return list
 end
 
+-- Weeks of work a staff member needs before promotion from this skill level.
 function B.promoWeeks(G, skill)
   return math.max(1, math.ceil((skill == 1 and 12 or 24) * mode.get(G).promo))
 end
 
+-- The current office row (name, seats, prestige, cost, rent).
 function B.office(G) local l = B.offices(G); return l[G.office or 1] or l[1] end
+-- Prestige points of the current office, 0 to 5.
 function B.prestige(G) return B.office(G).prestige end
+-- How many staff the current office can hold.
 function B.seats(G) return B.office(G).seats end
 
+-- Find a staff member by id, or nil.
 function B.staffById(G, id)
   for _, s in ipairs(G.staff or {}) do if s.id == id then return s end end
   return nil
 end
 
+-- How much workload this handler ("bella" or a staff id) can carry.
 function B.capOf(G, handler)
   if handler == "bella" then return B.BELLA_CAP end
   local s = B.staffById(G, handler)
   return s and B.SKILL[s.skill].cap or 0
 end
 
+-- Display name for a handler.
 function B.nameOf(G, handler)
   if handler == "bella" then return "Bella (you)" end
   local s = B.staffById(G, handler)
   return s and s.name or "?"
 end
 
+-- Workload this handler carries now: SUM(demand + size) over their active clients.
 function B.loadOf(G, handler)
   local n = 0
   for _, e in pairs(G.book or {}) do
@@ -131,6 +142,7 @@ function B.loadOf(G, handler)
   return n
 end
 
+-- Ids of the active clients this handler looks after, in a stable order.
 function B.clientsOf(G, handler)
   local ids = {}
   for id, e in pairs(G.book or {}) do
@@ -147,6 +159,7 @@ function B.team(G)
   return t
 end
 
+-- Workload the whole bureau can carry.
 function B.totalCap(G)
   local n = B.BELLA_CAP
   for _, s in ipairs(G.staff or {}) do n = n + B.SKILL[s.skill].cap end
@@ -170,17 +183,20 @@ function B.bestHandler(G, need)
   return best
 end
 
+-- Total weekly wage bill.
 function B.wages(G)
   local n = 0
   for _, s in ipairs(G.staff or {}) do n = n + s.wage end
   return n
 end
 
+-- Wages plus rent, taken every Friday.
 function B.weeklyCosts(G) return B.wages(G) + B.office(G).rent end
 
 ------------------------------------------------------------------------
 -- hiring
 ------------------------------------------------------------------------
+-- Invent one job applicant.
 local function makeCandidate(G)
   local r = love.math.random
   local skill = 1
@@ -197,17 +213,20 @@ local function makeCandidate(G)
   }
 end
 
+-- Replace the applicants with three new ones.
 function B.refreshCandidates(G)
   G.candidates = {}
   for i = 1, 3 do G.candidates[i] = makeCandidate(G) end
 end
 
+-- Can you hire now? Returns true, or false and the reason to show.
 function B.canHire(G)
   if (G.money or 0) < 0 then return false, "Clear the overdraft before hiring." end
   if #G.staff >= B.seats(G) then return false, "No free desks. Upgrade the office for more seats." end
   return true
 end
 
+-- Hire applicant number index. Returns success and a message.
 function B.hire(G, index)
   local c = G.candidates and G.candidates[index]
   if not c then return false, "That candidate has gone." end
@@ -222,6 +241,7 @@ function B.hire(G, index)
   return true, s.name .. " joins the herd! Give them some clients in the Client Book."
 end
 
+-- Remove a staff member. Their clients go back to Bella.
 function B.letGo(G, id)
   for i, s in ipairs(G.staff) do
     if s.id == id then
@@ -238,10 +258,12 @@ end
 ------------------------------------------------------------------------
 -- office
 ------------------------------------------------------------------------
+-- The next office up, or nil at the top.
 function B.nextOffice(G)
   return B.offices(G)[(G.office or 1) + 1]
 end
 
+-- Pay for and move to the next office. Returns success and a message.
 function B.upgrade(G)
   local nxt = B.nextOffice(G)
   if not nxt then return false, "You're already at the top. Literally." end
